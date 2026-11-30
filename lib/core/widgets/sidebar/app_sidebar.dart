@@ -161,6 +161,7 @@ class _AppSidebarState extends State<AppSidebar> {
                     isDark: isDark,
                     sidebarSurface: sidebarSurface,
                     child: SidebarItem(
+                      isDisabled: true,
                       icon: Icons.storefront_outlined,
                       isHighlighted: widget.currentRoute == RoutePaths.store,
                       tooltip: 'Tienda Epekuen',
