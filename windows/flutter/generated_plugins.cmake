@@ -10,6 +10,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   firebase_storage
   screen_retriever_windows
   url_launcher_windows
+  webview_flutter_windows
   window_manager
 )
 

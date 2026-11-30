@@ -75,6 +75,10 @@ dependencies:
   # Images
   cached_network_image: 3.3.1
 
+  # In-app web viewer (Android + Windows texture composition)
+  webview_flutter: 4.13.0
+  webview_flutter_windows: 1.3.2
+
  
 
 dev_dependencies:

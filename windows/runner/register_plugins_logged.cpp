@@ -9,6 +9,7 @@
 #include <firebase_storage/firebase_storage_plugin_c_api.h>
 #include <screen_retriever_windows/screen_retriever_windows_plugin_c_api.h>
 #include <url_launcher_windows/url_launcher_windows.h>
+#include <webview_flutter_windows/webview_windows_plugin.h>
 #include <window_manager/window_manager_plugin.h>
 
 #include "utils.h"
@@ -82,6 +83,11 @@ void RegWindowManager(flutter::PluginRegistry* registry) {
       registry->GetRegistrarForPlugin("WindowManagerPlugin"));
 }
 
+void RegWebView(flutter::PluginRegistry* registry) {
+  WebviewWindowsPluginRegisterWithRegistrar(
+      registry->GetRegistrarForPlugin("WebviewWindowsPlugin"));
+}
+
 }  // namespace
 
 void RegisterPluginsLogged(flutter::PluginRegistry* registry) {
@@ -95,6 +101,7 @@ void RegisterPluginsLogged(flutter::PluginRegistry* registry) {
   RegisterOne("desktop_multi_window", RegDesktopMultiWindow, registry);
   RegisterOne("screen_retriever", RegScreenRetriever, registry);
   RegisterOne("url_launcher", RegUrlLauncher, registry);
+  RegisterOne("webview", RegWebView, registry);
   RegisterOne("window_manager", RegWindowManager, registry);
 
   NativeBootLog("RegisterPluginsLogged done");
