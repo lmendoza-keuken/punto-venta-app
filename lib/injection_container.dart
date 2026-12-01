@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:get_it/get_it.dart';
 import 'package:punto_venta_app/core/database/database_helper.dart';
 import 'package:punto_venta_app/core/network/dio_client.dart';
+import 'package:punto_venta_app/core/utils/shared_preferences_bootstrap.dart';
 import 'package:punto_venta_app/features/customer_display/data/android_customer_display_service.dart';
 import 'package:punto_venta_app/features/customer_display/data/noop_customer_display_service.dart';
 import 'package:punto_venta_app/features/customer_display/data/windows_customer_display_service.dart';
@@ -760,7 +761,7 @@ productImagesRepository: sl(),
   sl.registerLazySingleton<DatabaseHelper>(() => DatabaseHelper.instance);
 
   //! External
-  final sharedPreferences = await SharedPreferences.getInstance();
+  final sharedPreferences = await SharedPreferencesBootstrap.load();
   sl.registerLazySingleton(() => sharedPreferences);
   sl.registerLazySingleton<Uuid>(() => const Uuid());
   sl.registerLazySingleton<Dio>(() => DioClient.instance);

@@ -26,6 +26,7 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/supplier_payments
 import 'package:punto_venta_app/features/pos/presentation/pages/supplier_payments_page.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/cash_register/cash_register_cubit.dart';
 import 'package:punto_venta_app/features/customer_display/presentation/customer_display_shell_controller.dart';
+import 'package:punto_venta_app/features/store/presentation/pages/store_webview_page.dart';
 
 class AppRouter {
   static final GlobalKey<NavigatorState> navigatorKey =
@@ -144,6 +145,12 @@ class AppRouter {
                   child: const SupplierPaymentsPage(),
                 ),
               );
+            },
+          ),
+          GoRoute(
+            path: RoutePaths.store,
+            builder: (BuildContext context, GoRouterState state) {
+              return const StoreWebViewPage();
             },
           ),
           GoRoute(

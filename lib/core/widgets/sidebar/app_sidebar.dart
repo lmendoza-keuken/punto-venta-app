@@ -155,6 +155,21 @@ class _AppSidebarState extends State<AppSidebar> {
                 ),
                 if (widget.isAdmin) ...[
                   const SizedBox(height: 8),
+                  _buildNavItem(
+                    context,
+                    isSelected: widget.currentRoute == RoutePaths.store,
+                    isDark: isDark,
+                    sidebarSurface: sidebarSurface,
+                    child: SidebarItem(
+                      isDisabled: true,
+                      icon: Icons.storefront_outlined,
+                      isHighlighted: widget.currentRoute == RoutePaths.store,
+                      tooltip: 'Tienda Epekuen',
+                      showLabel: showLabel,
+                      onTap: () => _navigateTo(context, RoutePaths.store),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
                   // Cobradores Pendientes (fixed)
                   _buildNavItem(
                     context,

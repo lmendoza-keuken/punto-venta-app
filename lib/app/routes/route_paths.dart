@@ -10,4 +10,5 @@ class RoutePaths {
   static const String settings = '/settings';
   static const String pendingSettlements = '/pending-settlements';
   static const String supplierPayments = '/supplier-payments';
+  static const String store = '/store';
 }
