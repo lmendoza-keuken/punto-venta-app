@@ -15,7 +15,6 @@ class CompanySelectionPage extends StatelessWidget {
     return BlocConsumer<AuthBloc, AuthState>(
       listener: (context, state) {
         if (state is AuthCompanySelected) {
-          // Navegar a pantalla de credenciales
           context.go(
             RoutePaths.credentials,
             extra: {

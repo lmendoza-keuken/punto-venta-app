@@ -42,6 +42,7 @@ Use this for new screens or when tracing an existing UI path. Read [features-map
 | Reports | `/reports` → `ReportsPage` + scoped `ReportsBloc` |
 | Product labels | `/product-labels` → `ProductLabelsPage` |
 | Auth credentials | `/credentials` → `CredentialsPage` (`prensetation/` typo path) |
+| Alta usuario PVS | `/user-registration` → `pvs_registration` `UserRegistrationPage` (shell + sidebar; `FeatureFlags.showUserRegistration`) |
 | Stock | `/stock` → `StockManagementPage` |
 
 ## Checklist

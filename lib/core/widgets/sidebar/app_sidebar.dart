@@ -3,6 +3,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:punto_venta_app/app/routes/route_paths.dart';
+import 'package:punto_venta_app/core/config/feature_flags.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
 import 'package:punto_venta_app/core/dialogs/logout_dialog.dart';
@@ -135,6 +136,25 @@ class _AppSidebarState extends State<AppSidebar> {
                     onTap: () => _navigateTo(context, RoutePaths.productLabels),
                   ),
                 ),
+                if (FeatureFlags.showUserRegistration) ...[
+                  const SizedBox(height: 8),
+                  _buildNavItem(
+                    context,
+                    isSelected:
+                        widget.currentRoute == RoutePaths.userRegistration,
+                    isDark: isDark,
+                    sidebarSurface: sidebarSurface,
+                    child: SidebarItem(
+                      icon: Icons.person_add_alt_1_outlined,
+                      isHighlighted:
+                          widget.currentRoute == RoutePaths.userRegistration,
+                      tooltip: 'Alta usuario PVS',
+                      showLabel: showLabel,
+                      onTap: () =>
+                          _navigateTo(context, RoutePaths.userRegistration),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 _buildNavItem(
                   context,

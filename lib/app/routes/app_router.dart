@@ -10,6 +10,7 @@ import 'package:punto_venta_app/features/auth/prensetation/bloc/auth_state.dart'
 import 'package:punto_venta_app/features/auth/prensetation/pages/company_selection_page.dart';
 import 'package:punto_venta_app/features/auth/prensetation/pages/credentials_page.dart';
 import 'package:punto_venta_app/features/auth/prensetation/pages/login_page.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/pages/user_registration_page.dart';
 import 'package:punto_venta_app/features/auth/domain/entities/user.dart';
 import 'package:punto_venta_app/features/pos/presentation/pages/pending_settlements_page.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/settlements/settlements_bloc.dart';
@@ -122,6 +123,12 @@ class AppRouter {
             path: RoutePaths.productLabels,
             builder: (BuildContext context, GoRouterState state) {
               return const ShellPopScope(child: ProductLabelsPage());
+            },
+          ),
+          GoRoute(
+            path: RoutePaths.userRegistration,
+            builder: (BuildContext context, GoRouterState state) {
+              return const ShellPopScope(child: UserRegistrationPage());
             },
           ),
           GoRoute(
