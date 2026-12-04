@@ -18,7 +18,9 @@ import 'package:punto_venta_app/features/app_update/domain/repositories/app_upda
 import 'package:punto_venta_app/features/app_update/domain/usecases/check_for_update_usecase.dart';
 import 'package:punto_venta_app/features/app_update/domain/usecases/download_and_install_update_usecase.dart';
 import 'package:punto_venta_app/features/app_update/domain/usecases/track_comprobante_and_maybe_check_update_usecase.dart';
+import 'package:punto_venta_app/core/services/remote_config_service.dart';
 import 'package:punto_venta_app/features/app_update/presentation/cubit/app_update_cubit.dart';
+import 'package:punto_venta_app/features/app_update/presentation/cubit/play_flexible_update_cubit.dart';
 import 'package:punto_venta_app/core/services/mercado_pago_service.dart';
 import 'package:punto_venta_app/core/services/pvs_service.dart';
 import 'package:punto_venta_app/features/auth/data/datasources/auth_local_datasources.dart';
@@ -220,6 +222,9 @@ Future<void> init() async {
   sl.registerFactory(
     () => AppUpdateCubit(downloadAndInstallUpdate: sl()),
   );
+  // Android Play Store flexible update (Remote Config + InAppUpdate)
+  sl.registerLazySingleton(() => RemoteConfigService());
+  sl.registerLazySingleton(() => PlayFlexibleUpdateCubit());
 
   //! Features - Splash
   sl.registerFactory(() => SplashBloc(checkForUpdate: sl()));

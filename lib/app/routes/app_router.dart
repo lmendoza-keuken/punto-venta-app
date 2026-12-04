@@ -28,6 +28,7 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/supplier_payments
 import 'package:punto_venta_app/features/pos/presentation/bloc/supplier_payments/supplier_payments_event.dart';
 import 'package:punto_venta_app/features/pos/presentation/pages/supplier_payments_page.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/cash_register/cash_register_cubit.dart';
+import 'package:punto_venta_app/features/app_update/presentation/widgets/android_play_update_host.dart';
 import 'package:punto_venta_app/features/customer_display/presentation/customer_display_shell_controller.dart';
 import 'package:punto_venta_app/features/store/presentation/pages/store_webview_page.dart';
 
@@ -203,16 +204,18 @@ class MainLayoutShell extends StatelessWidget {
         final user = authState is AuthAuthenticated ? authState.user : null;
         final isAdmin = user?.role == UserRole.admin;
 
-        return CustomerDisplayShellController(
-          currentRoute: currentRoute,
-          child: MainLayout(
+        return AndroidPlayUpdateHost(
+          child: CustomerDisplayShellController(
             currentRoute: currentRoute,
-            isAdmin: isAdmin,
-            onLogout: () {
-              context.read<AuthBloc>().add(LogoutEvent());
-              context.go(RoutePaths.login);
-            },
-            child: child,
+            child: MainLayout(
+              currentRoute: currentRoute,
+              isAdmin: isAdmin,
+              onLogout: () {
+                context.read<AuthBloc>().add(LogoutEvent());
+                context.go(RoutePaths.login);
+              },
+              child: child,
+            ),
           ),
         );
       },

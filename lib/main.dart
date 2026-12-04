@@ -6,13 +6,16 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:desktop_multi_window/desktop_multi_window.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:punto_venta_app/core/services/remote_config_service.dart';
 import 'package:punto_venta_app/core/themes/theme_cubit.dart';
 import 'package:punto_venta_app/core/utils/app_logger.dart';
+import 'package:punto_venta_app/features/app_update/presentation/cubit/play_flexible_update_cubit.dart';
 import 'package:punto_venta_app/features/auth/prensetation/bloc/auth_bloc.dart';
 import 'package:punto_venta_app/features/customer_display/data/windows_customer_display_service.dart';
 import 'package:punto_venta_app/features/customer_display/presentation/customer_display_window_bootstrap.dart';
@@ -101,6 +104,11 @@ void main(List<String> args) {
     );
     _configureFirestore();
     await _signInAnonymously();
+    if (Platform.isAndroid) {
+      AppLogger.info('Boot stage=remote_config start');
+      await _setupRemoteConfig();
+      AppLogger.info('Boot stage=remote_config done');
+    }
 
     AppLogger.info('Boot stage=runApp');
     runApp(const MyApp());
@@ -109,6 +117,19 @@ void main(List<String> args) {
     AppLogger.bootProbe('ZONE ERROR: $error');
     AppLogger.error('Error no capturado (zona)', error, stackTrace);
   });
+}
+
+Future<void> _setupRemoteConfig() async {
+  final remoteConfig = FirebaseRemoteConfig.instance;
+  await remoteConfig.setConfigSettings(RemoteConfigSettings(
+    fetchTimeout: const Duration(seconds: 30),
+    minimumFetchInterval: const Duration(seconds: 10),
+  ));
+  try {
+    await di.sl<RemoteConfigService>().fetchConfig();
+  } catch (e, stackTrace) {
+    AppLogger.error('RemoteConfig setup error', e, stackTrace);
+  }
 }
 
 Future<void> _logPackageInfo() async {
@@ -327,6 +348,7 @@ class MyApp extends StatelessWidget {
         BlocProvider(create: (_) => di.sl<PaymentMethodsBloc>()),
         BlocProvider(create: (_) => di.sl<PdvConfigBloc>()),
         BlocProvider(create: (_) => di.sl<CheckoutBloc>()),
+        BlocProvider.value(value: di.sl<PlayFlexibleUpdateCubit>()),
       ],
       child: const PosApp(),
     );

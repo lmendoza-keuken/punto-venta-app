@@ -26,11 +26,12 @@ Otros breakpoints locales:
 - **Customer display:** segundo engine con `desktop_multi_window` + `screen_retriever` (`windows_customer_display_service.dart`, bootstrap de ventana).
 - **Auth Google:** loopback `HttpServer` + PKCE + browser del sistema (`google_auth_datasource.dart`).
 - **Firestore:** sin persistence LevelDB por defecto; datasources de usuario/update usan **REST** en Windows.
-- **Auto-update:** solo Windows (`app_update`, check en splash / umbral de comprobantes).
+- **Auto-update:** Windows (`app_update` Firestore, check en splash / umbral de comprobantes). No usa Remote Config ni Play.
 
 ## Android POS (incl. Telpo PTA0130)
 
 - Orientación: todas permitidas en Android/iOS (`main.dart`).
+- **Auto-update Play Store:** Remote Config `APP_UPDATE_DATA` key `punto_venta` (force via `minVersionCode` + deep link) + `in_app_update` flexible; banner INSTALAR en shell. Check en splash, al entrar al shell y al resume. Windows updater no corre en Android.
 - **Impresora térmica integrada:** MethodChannel `ar.com.keuken.punto_venta_app/thermal_printer` (`pta_thermal_printer.dart`, `printer_builtin_datasource.dart`) + impresión TCP socket.
 - **Customer display (dos backends):**
   1. SPI sub-screen PTA0130 — MethodChannel `ar.com.keuken.punto_venta_app/subscreen` (`pta_sub_screen.dart`, captura PNG offscreen).

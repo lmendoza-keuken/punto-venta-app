@@ -38,7 +38,7 @@ flowchart LR
 ## Consistency notes (reality)
 
 - Features con capas completas: `pos`, `auth`, `stock`, `app_update`.
-- `splash` solo tiene `presentation/` (usa use cases de `app_update`).
+- `splash` solo tiene `presentation/` (Windows: use cases Firestore; Android: `PlayStoreUpdateService` + Remote Config).
 - `customer_display` es service-driven (sin BLoC/UseCase clásicos).
 - Varios BLoCs/Cubits inyectan **DataSources o Repositories** directo (no solo UseCases), p. ej. `CheckoutBloc`, `ProductBloc`, `ClientsBloc`, `RefundsCubit`.
 - Datasources Retrofit a menudo resuelven el `*Service` vía `di.sl<*Service>()` en el constructor.

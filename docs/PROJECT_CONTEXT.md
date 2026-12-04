@@ -41,7 +41,7 @@ lib/
     stock/                  # stock local SQLite
     splash/                 # arranque + update check
     customer_display/       # pantalla cliente (Windows / Android / no-op)
-    app_update/             # updater Windows + Firestore versions
+    app_update/             # updater Windows (Firestore) + Android Play (Remote Config)
 ```
 
 ## Docs de contexto

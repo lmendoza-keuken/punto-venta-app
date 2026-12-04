@@ -4,13 +4,13 @@
 
 | Feature | Rol |
 |---------|-----|
-| `splash` | Arranque: update check (Windows) + restauración de sesión → `/login` o `/pos` |
+| `splash` | Arranque: update check Windows (Firestore) / Android (Remote Config + Play) + → `/login` |
 | `auth` | Google/email → empresas Firestore → selección empresa → login cajero (`POST users/login-cashier`); cambio rápido de cajero; bootstrap de config de empresa |
 | `pos` | Feature monolítica: catálogo, carrito, checkout, QR MP/PVS, caja, reportes, liquidaciones, proveedores, etiquetas, impresión, config PDV |
 | `pvs_registration` | Alta usuario PVS (razón social, fotos, ingresos brutos, CUIT); sube a Storage y crea doc en `pointOfSale/{enterpriseId}/pvsUserRegistrations`; entrada por sidebar |
 | `stock` | Stock y movimientos locales (SQLite) |
 | `customer_display` | Pantalla cliente sincronizada con carrito/QR/ads |
-| `app_update` | Versiones Firestore + download/verify/launch installer (Windows) |
+| `app_update` | Windows: Firestore + download/verify/launch installer. Android: Remote Config (`APP_UPDATE_DATA` / `punto_venta`) + InAppUpdate flexible + banner INSTALAR |
 
 ## Routes (`go_router`)
 
@@ -58,7 +58,7 @@ Definidas en [`lib/app/routes/route_paths.dart`](../lib/app/routes/route_paths.d
 
 ## BLoC / Cubit scope
 
-**Globales** (aprox. en `main.dart` `MultiBlocProvider`): Theme, Splash, Auth, Product, Cart, Ui, SavedOrders, Reports, Clients, Printer, PaymentMethods, PdvConfig, Checkout.
+**Globales** (aprox. en `main.dart` `MultiBlocProvider`): Theme, Splash, Auth, Product, Cart, Ui, SavedOrders, Reports, Clients, Printer, PaymentMethods, PdvConfig, Checkout, PlayFlexibleUpdate (Android).
 
 **Scoped por ruta / árbol:** CashRegister (POS), Settlements, SupplierPayments, ProductLabels (page), Confirmation cubit, etc.
 

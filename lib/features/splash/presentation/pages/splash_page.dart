@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_svg/svg.dart';
@@ -5,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:punto_venta_app/app/routes/route_paths.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_string.dart';
+import 'package:punto_venta_app/features/app_update/android/play_store_update_service.dart';
 import 'package:punto_venta_app/features/app_update/presentation/widgets/update_available_dialog.dart';
 import 'package:punto_venta_app/features/splash/presentation/bloc/splash_bloc.dart';
 import 'package:punto_venta_app/features/splash/presentation/bloc/splash_event.dart';
@@ -23,6 +25,9 @@ class _SplashPageState extends State<SplashPage>
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
   bool _handlingUpdate = false;
+
+  static bool get _isAndroid =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   @override
   void initState() {
@@ -51,6 +56,16 @@ class _SplashPageState extends State<SplashPage>
 
     _animationController.forward();
 
+    _startSplashFlow();
+  }
+
+  Future<void> _startSplashFlow() async {
+    if (_isAndroid) {
+      final canContinue =
+          await PlayStoreUpdateService.checkAndHandleAppUpdate(context);
+      if (!canContinue || !mounted) return;
+    }
+    if (!mounted) return;
     context.read<SplashBloc>().add(StartSplash());
   }
 
