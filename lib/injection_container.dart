@@ -30,6 +30,13 @@ import 'package:punto_venta_app/features/auth/domain/usecases/authenticate_user_
 import 'package:punto_venta_app/features/auth/domain/usecases/change_chashier_usecase.dart';
 import 'package:punto_venta_app/features/auth/domain/usecases/refresh_companies_usecase.dart';
 import 'package:punto_venta_app/features/auth/prensetation/bloc/auth_bloc.dart';
+import 'package:punto_venta_app/features/pvs_registration/data/datasources/pvs_registration_firestore_datasource.dart';
+import 'package:punto_venta_app/features/pvs_registration/data/datasources/pvs_registration_storage_datasource.dart';
+import 'package:punto_venta_app/features/pvs_registration/data/repositories/pvs_registration_repository_impl.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/repositories/pvs_registration_repository.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/usecases/preload_pvs_registration_fiscal_data_usecase.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/usecases/submit_pvs_registration_usecase.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_bloc.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/client_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/client_remote_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/mercado_pago_local_datasource.dart';
@@ -282,6 +289,31 @@ productImagesRepository: sl(),
     () => PvsRepositoryImpl(
       mercadoPagoRemoteDataSource: sl(),
       pvsService: sl(),
+    ),
+  );
+
+  // Alta usuario PVS (Storage + Firestore)
+  sl.registerLazySingleton<PvsRegistrationStorageDataSource>(
+    () => PvsRegistrationStorageDataSourceImpl(),
+  );
+  sl.registerLazySingleton<PvsRegistrationFirestoreDataSource>(
+    () => PvsRegistrationFirestoreDataSourceImpl(),
+  );
+  sl.registerLazySingleton<PvsRegistrationRepository>(
+    () => PvsRegistrationRepositoryImpl(
+      storageDataSource: sl(),
+      firestoreDataSource: sl(),
+      authLocalDataSource: sl(),
+    ),
+  );
+  sl.registerLazySingleton(() => SubmitPvsRegistrationUsecase(sl()));
+  sl.registerLazySingleton(
+    () => PreloadPvsRegistrationFiscalDataUsecase(sl()),
+  );
+  sl.registerFactory(
+    () => PvsRegistrationBloc(
+      preloadPvsRegistrationFiscalDataUsecase: sl(),
+      submitPvsRegistrationUsecase: sl(),
     ),
   );
   sl.registerLazySingleton<UserApiService>(

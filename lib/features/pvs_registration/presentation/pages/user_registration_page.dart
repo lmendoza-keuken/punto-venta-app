@@ -3,11 +3,14 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
-import 'package:punto_venta_app/core/utils/app_logger.dart';
-import 'package:punto_venta_app/features/pos/domain/repositories/fiscal_issuer_data_repository.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_registration_draft.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_bloc.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_event.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_state.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/models/picked_local_file.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/business_name_step.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/certificates_step.dart';
@@ -19,7 +22,6 @@ import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/r
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_preload_banner.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_step_indicator.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/submission_sent_dialog.dart';
-import 'package:punto_venta_app/injection_container.dart' as di;
 
 /// Alta usuario PVS: razón social, fotos, ingresos brutos y certificado CUIT.
 class UserRegistrationPage extends StatefulWidget {
@@ -45,9 +47,7 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
   PickedLocalFile? _cuitCertificate;
 
   int _currentStep = 0;
-  bool _submitting = false;
-  bool _preloading = true;
-  String? _preloadNotice;
+  bool _fiscalFieldsApplied = false;
 
   static const _stepTitles = [
     'Razón social',
@@ -62,12 +62,6 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
   ];
 
   @override
-  void initState() {
-    super.initState();
-    _preloadFiscalData();
-  }
-
-  @override
   void dispose() {
     _businessNameController.dispose();
     _ingresosBrutosNumberController.dispose();
@@ -75,34 +69,12 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     super.dispose();
   }
 
-  /// Misma fuente que el ticket en blanco (`GET configuration/fiscal-data`).
-  Future<void> _preloadFiscalData() async {
-    setState(() {
-      _preloading = true;
-      _preloadNotice = null;
-    });
-
-    try {
-      final fiscalData =
-          await di.sl<FiscalIssuerDataRepository>().getFiscalIssuerData();
-      if (!mounted) return;
-
-      _businessNameController.text = fiscalData.fiscalName?.trim() ?? '';
-      _ingresosBrutosNumberController.text = fiscalData.iibbCuit?.trim() ?? '';
-      _cuitNumberController.text = fiscalData.cuit?.trim() ?? '';
-
-      setState(() => _preloading = false);
-    } catch (_) {
-      AppLogger.info(
-        'Sin datos fiscales para precarga en alta PVS; completar manualmente',
-      );
-      if (!mounted) return;
-      setState(() {
-        _preloading = false;
-        _preloadNotice =
-            'No hay datos para precarga. Completá los campos manualmente.';
-      });
-    }
+  void _applyFiscalPreload(PvsRegistrationReady state) {
+    if (_fiscalFieldsApplied) return;
+    _fiscalFieldsApplied = true;
+    _businessNameController.text = state.businessName ?? '';
+    _ingresosBrutosNumberController.text = state.ingresosBrutosNumber ?? '';
+    _cuitNumberController.text = state.cuitNumber ?? '';
   }
 
   Future<void> _onAddPhotoPressed() async {
@@ -234,7 +206,7 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     }
   }
 
-  Future<void> _goToNextStep() async {
+  void _goToNextStep() {
     if (!_validateCurrentStep()) return;
 
     if (_currentStep < _totalSteps - 1) {
@@ -242,13 +214,42 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
       return;
     }
 
-    setState(() => _submitting = true);
+    _submitRegistration();
+  }
 
-    // Por ahora solo colectamos los datos.
-    // El envío / upload se cableará cuando exista el endpoint.
-    if (!mounted) return;
-    setState(() => _submitting = false);
-    await showSubmissionSentDialog(context);
+  void _submitRegistration() {
+    final photoPaths = _localPhotos
+        .map((e) => e.path)
+        .whereType<String>()
+        .where((path) => path.isNotEmpty)
+        .toList();
+    final iibbPath = _ingresosBrutosCertificate?.path;
+    final cuitPath = _cuitCertificate?.path;
+
+    if (photoPaths.length != _localPhotos.length ||
+        iibbPath == null ||
+        iibbPath.isEmpty ||
+        cuitPath == null ||
+        cuitPath.isEmpty) {
+      _showRequiredSnack(
+        'No se pudo leer algún archivo local. Volvé a adjuntarlo.',
+      );
+      return;
+    }
+
+    context.read<PvsRegistrationBloc>().add(
+          SubmitPvsRegistrationRequested(
+            PvsRegistrationDraft(
+              businessName: _businessNameController.text.trim(),
+              ingresosBrutosNumber:
+                  _ingresosBrutosNumberController.text.trim(),
+              cuitNumber: _cuitNumberController.text.trim(),
+              localPhotoPaths: photoPaths,
+              ingresosBrutosCertificatePath: iibbPath,
+              cuitCertificatePath: cuitPath,
+            ),
+          ),
+        );
   }
 
   void _goToPreviousStep() {
@@ -257,20 +258,20 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     }
   }
 
-  Widget _buildStepContent() {
+  Widget _buildStepContent({required bool submitting}) {
     switch (_currentStep) {
       case 0:
         return BusinessNameStep(
           formKey: _businessNameFormKey,
           controller: _businessNameController,
-          enabled: !_submitting,
+          enabled: !submitting,
           onSubmitted: _goToNextStep,
         );
       case 1:
         return LocalPhotosStep(
           photos: _localPhotos,
           maxPhotos: _maxPhotos,
-          enabled: !_submitting,
+          enabled: !submitting,
           onAdd: _onAddPhotoPressed,
           onRemove: _removePhoto,
         );
@@ -281,7 +282,7 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
           cuitController: _cuitNumberController,
           ingresosBrutosCertificate: _ingresosBrutosCertificate,
           cuitCertificate: _cuitCertificate,
-          enabled: !_submitting,
+          enabled: !submitting,
           onPickIngresosBrutos: _pickIngresosBrutosCertificate,
           onClearIngresosBrutos: _clearIngresosBrutosCertificate,
           onPickCuit: _pickCuitCertificate,
@@ -295,92 +296,126 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.cartLightBackground,
-      body: SafeArea(
-        child: Center(
-          child: _preloading
-              ? const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: AppDimensions.paddingM),
-                    Text('Cargando datos fiscales...'),
-                  ],
-                )
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppDimensions.paddingL),
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 520),
-                    child: Column(
+    return BlocConsumer<PvsRegistrationBloc, PvsRegistrationState>(
+      listener: (context, state) async {
+        if (state is PvsRegistrationReady) {
+          _applyFiscalPreload(state);
+          final error = state.submitError;
+          if (error != null) {
+            _showRequiredSnack(error);
+            context
+                .read<PvsRegistrationBloc>()
+                .add(const ClearPvsRegistrationSubmitError());
+          }
+        } else if (state is PvsRegistrationSubmitSuccess) {
+          await showSubmissionSentDialog(context);
+        }
+      },
+      builder: (context, state) {
+        final isPreloading = state is PvsRegistrationInitial ||
+            state is PvsRegistrationPreloading;
+        final ready = state is PvsRegistrationReady ? state : null;
+        final submitting = ready?.isSubmitting ?? false;
+        final preloadNotice = ready?.preloadNotice;
+
+        return Scaffold(
+          backgroundColor: AppColors.cartLightBackground,
+          body: SafeArea(
+            child: Center(
+              child: isPreloading
+                  ? const Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        const PvsRegistrationLogo(),
-                        const SizedBox(height: AppDimensions.paddingL),
-                        Card(
-                          elevation: 4,
-                          child: Padding(
-                            padding:
-                                const EdgeInsets.all(AppDimensions.paddingXL),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const RegistrationFormHeader(),
-                                if (_preloadNotice != null) ...[
-                                  const SizedBox(
-                                    height: AppDimensions.paddingM,
-                                  ),
-                                  RegistrationPreloadBanner(
-                                    message: _preloadNotice!,
-                                  ),
-                                ],
-                                const SizedBox(height: AppDimensions.paddingL),
-                                RegistrationStepIndicator(
-                                  currentStep: _currentStep,
-                                  totalSteps: _totalSteps,
-                                ),
-                                const SizedBox(height: AppDimensions.paddingL),
-                                Text(
-                                  _stepTitles[_currentStep],
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.w600),
-                                ),
-                                const SizedBox(
-                                  height: AppDimensions.paddingXS,
-                                ),
-                                Text(
-                                  _stepSubtitles[_currentStep],
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.copyWith(
-                                        color: AppColors.textSecondary,
-                                      ),
-                                ),
-                                const SizedBox(height: AppDimensions.paddingL),
-                                _buildStepContent(),
-                                const SizedBox(
-                                  height: AppDimensions.paddingXL,
-                                ),
-                                RegistrationNavButtons(
-                                  showBack: _currentStep > 0,
-                                  isLastStep:
-                                      _currentStep == _totalSteps - 1,
-                                  submitting: _submitting,
-                                  onBack: _goToPreviousStep,
-                                  onNext: _goToNextStep,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                        CircularProgressIndicator(),
+                        SizedBox(height: AppDimensions.paddingM),
+                        Text('Cargando datos fiscales...'),
                       ],
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(AppDimensions.paddingL),
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 520),
+                        child: Column(
+                          children: [
+                            const PvsRegistrationLogo(),
+                            const SizedBox(height: AppDimensions.paddingL),
+                            Card(
+                              elevation: 4,
+                              child: Padding(
+                                padding: const EdgeInsets.all(
+                                  AppDimensions.paddingXL,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    const RegistrationFormHeader(),
+                                    if (preloadNotice != null) ...[
+                                      const SizedBox(
+                                        height: AppDimensions.paddingM,
+                                      ),
+                                      RegistrationPreloadBanner(
+                                        message: preloadNotice,
+                                      ),
+                                    ],
+                                    const SizedBox(
+                                      height: AppDimensions.paddingL,
+                                    ),
+                                    RegistrationStepIndicator(
+                                      currentStep: _currentStep,
+                                      totalSteps: _totalSteps,
+                                    ),
+                                    const SizedBox(
+                                      height: AppDimensions.paddingL,
+                                    ),
+                                    Text(
+                                      _stepTitles[_currentStep],
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                    const SizedBox(
+                                      height: AppDimensions.paddingXS,
+                                    ),
+                                    Text(
+                                      _stepSubtitles[_currentStep],
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium
+                                          ?.copyWith(
+                                            color: AppColors.textSecondary,
+                                          ),
+                                    ),
+                                    const SizedBox(
+                                      height: AppDimensions.paddingL,
+                                    ),
+                                    _buildStepContent(submitting: submitting),
+                                    const SizedBox(
+                                      height: AppDimensions.paddingXL,
+                                    ),
+                                    RegistrationNavButtons(
+                                      showBack: _currentStep > 0,
+                                      isLastStep:
+                                          _currentStep == _totalSteps - 1,
+                                      submitting: submitting,
+                                      onBack: _goToPreviousStep,
+                                      onNext: _goToNextStep,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
