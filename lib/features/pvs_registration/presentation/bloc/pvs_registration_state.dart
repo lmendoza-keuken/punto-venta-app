@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_existing_registration.dart';
 
 abstract class PvsRegistrationState extends Equatable {
   const PvsRegistrationState();
@@ -15,10 +16,22 @@ class PvsRegistrationPreloading extends PvsRegistrationState {
   const PvsRegistrationPreloading();
 }
 
+/// Ya existe una solicitud de alta para la empresa en sesión.
+class PvsRegistrationAlreadySubmitted extends PvsRegistrationState {
+  final PvsExistingRegistration registration;
+
+  const PvsRegistrationAlreadySubmitted(this.registration);
+
+  @override
+  List<Object?> get props => [registration];
+}
+
 class PvsRegistrationReady extends PvsRegistrationState {
   final String? businessName;
   final String? ingresosBrutosNumber;
   final String? cuitNumber;
+  final String? email;
+  final String? address;
   final String? preloadNotice;
   final bool isSubmitting;
   final String? submitError;
@@ -27,6 +40,8 @@ class PvsRegistrationReady extends PvsRegistrationState {
     this.businessName,
     this.ingresosBrutosNumber,
     this.cuitNumber,
+    this.email,
+    this.address,
     this.preloadNotice,
     this.isSubmitting = false,
     this.submitError,
@@ -36,6 +51,8 @@ class PvsRegistrationReady extends PvsRegistrationState {
     String? businessName,
     String? ingresosBrutosNumber,
     String? cuitNumber,
+    String? email,
+    String? address,
     String? preloadNotice,
     bool? isSubmitting,
     String? submitError,
@@ -46,6 +63,8 @@ class PvsRegistrationReady extends PvsRegistrationState {
       ingresosBrutosNumber:
           ingresosBrutosNumber ?? this.ingresosBrutosNumber,
       cuitNumber: cuitNumber ?? this.cuitNumber,
+      email: email ?? this.email,
+      address: address ?? this.address,
       preloadNotice: preloadNotice ?? this.preloadNotice,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       submitError:
@@ -58,6 +77,8 @@ class PvsRegistrationReady extends PvsRegistrationState {
         businessName,
         ingresosBrutosNumber,
         cuitNumber,
+        email,
+        address,
         preloadNotice,
         isSubmitting,
         submitError,

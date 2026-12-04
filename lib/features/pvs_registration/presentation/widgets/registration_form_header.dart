@@ -10,7 +10,7 @@ class RegistrationFormHeader extends StatelessWidget {
     return Column(
       children: [
         Text(
-          'Alta de usuario',
+          'Alta de cuenta PVS',
           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.w700,
                 color: AppColors.textPrimary,
@@ -20,7 +20,7 @@ class RegistrationFormHeader extends StatelessWidget {
         ),
         const SizedBox(height: AppDimensions.paddingS),
         Text(
-          'Solicitá tu alta en PVS con los datos del local',
+          'Documentación según Monotributista, RI o Sociedades',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: AppColors.textSecondary,
                 height: 1.35,

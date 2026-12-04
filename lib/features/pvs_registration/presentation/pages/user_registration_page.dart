@@ -4,26 +4,36 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:punto_venta_app/app/routes/route_paths.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_account_type.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_member_dni_draft.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_registration_draft.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/services/pvs_document_ocr_validator.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/services/pvs_location_service.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_bloc.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_event.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_state.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/models/picked_local_file.dart';
-import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/business_name_step.dart';
-import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/certificates_step.dart';
-import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/local_photos_step.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/account_type_step.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/commerce_data_step.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/documents_step.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/identity_step.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/photo_source_sheet.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/pvs_registration_logo.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_form_header.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_nav_buttons.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_preload_banner.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_status_view.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_step_indicator.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/storefront_step.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/submission_sent_dialog.dart';
+import 'package:punto_venta_app/injection_container.dart' as di;
 
-/// Alta usuario PVS: razón social, fotos, ingresos brutos y certificado CUIT.
+/// Alta de cuenta PVS: Monotributista / RI / Sociedades + OCR.
 class UserRegistrationPage extends StatefulWidget {
   const UserRegistrationPage({super.key});
 
@@ -32,138 +42,138 @@ class UserRegistrationPage extends StatefulWidget {
 }
 
 class _UserRegistrationPageState extends State<UserRegistrationPage> {
-  static const int _maxPhotos = 3;
-  static const int _totalSteps = 3;
+  static const int _totalSteps = 5;
+  static const int _maxStorefrontPhotos = 3;
 
-  final _businessNameFormKey = GlobalKey<FormState>();
-  final _certificatesFormKey = GlobalKey<FormState>();
+  final _commerceFormKey = GlobalKey<FormState>();
+  final _ocr = di.sl<PvsDocumentOcrValidator>();
+  final _locationService = di.sl<PvsLocationService>();
 
-  final _businessNameController = TextEditingController();
-  final _ingresosBrutosNumberController = TextEditingController();
-  final _cuitNumberController = TextEditingController();
+  final _fantasyNameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _addressController = TextEditingController();
+  final _contactNameController = TextEditingController();
 
-  final List<PickedLocalFile> _localPhotos = [];
-  PickedLocalFile? _ingresosBrutosCertificate;
+  PvsAccountType? _accountType;
+  PickedLocalFile? _dniFront;
+  PickedLocalFile? _dniBack;
+  final List<MemberDniPick> _members = [MemberDniPick()];
   PickedLocalFile? _cuitCertificate;
+  PickedLocalFile? _iibbCertificate;
+  PickedLocalFile? _estatuto;
+  PickedLocalFile? _actaDirectorio;
+  PickedLocalFile? _poderes;
+  PickedLocalFile? _designacionCargos;
+  final List<PickedLocalFile> _storefrontPhotos = [];
+  DateTime? _certificateEmissionDate;
+  double? _latitude;
+  double? _longitude;
+  bool _locating = false;
+
+  String? _preloadedBusinessName;
+  String? _preloadedCuit;
+  String? _preloadedIibb;
 
   int _currentStep = 0;
-  bool _fiscalFieldsApplied = false;
+  bool _preloadApplied = false;
+  bool _validatingOcr = false;
 
   static const _stepTitles = [
-    'Razón social',
+    'Tipo de cuenta',
+    'Datos del comercio',
+    'Identidad',
+    'Documentación',
     'Fotos del local',
-    'Certificados',
   ];
 
   static const _stepSubtitles = [
-    'Ingresá la razón social',
-    'Agregá hasta 3 fotos del local',
-    'Ingresos brutos y CUIT',
+    'Elegí Monotributista, RI o Sociedades',
+    'Fantasía, email, celular y domicilio',
+    'Fotos del DNI (frente y dorso)',
+    'Constancias o documentación societaria',
+    'Hasta 3 fotos del frente del local',
   ];
 
   @override
   void dispose() {
-    _businessNameController.dispose();
-    _ingresosBrutosNumberController.dispose();
-    _cuitNumberController.dispose();
+    _fantasyNameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
+    _addressController.dispose();
+    _contactNameController.dispose();
     super.dispose();
   }
 
-  void _applyFiscalPreload(PvsRegistrationReady state) {
-    if (_fiscalFieldsApplied) return;
-    _fiscalFieldsApplied = true;
-    _businessNameController.text = state.businessName ?? '';
-    _ingresosBrutosNumberController.text = state.ingresosBrutosNumber ?? '';
-    _cuitNumberController.text = state.cuitNumber ?? '';
+  void _resetWizardLocalState() {
+    _currentStep = 0;
+    _accountType = null;
+    _dniFront = null;
+    _dniBack = null;
+    _members
+      ..clear()
+      ..add(MemberDniPick());
+    _cuitCertificate = null;
+    _iibbCertificate = null;
+    _estatuto = null;
+    _actaDirectorio = null;
+    _poderes = null;
+    _designacionCargos = null;
+    _storefrontPhotos.clear();
+    _certificateEmissionDate = null;
+    _latitude = null;
+    _longitude = null;
+    _locating = false;
+    _validatingOcr = false;
+    _preloadApplied = false;
+    _fantasyNameController.clear();
+    _phoneController.clear();
+    _contactNameController.clear();
+    // email/address se rellenan en _applyPreload
   }
 
-  Future<void> _onAddPhotoPressed() async {
-    if (_localPhotos.length >= _maxPhotos) return;
-
-    final choice = await showPhotoSourceSheet(context);
-    if (!mounted || choice == null) return;
-
-    switch (choice) {
-      case PhotoSource.camera:
-        await _takePhoto();
-      case PhotoSource.gallery:
-        await _pickPhotosFromGallery();
+  void _applyPreload(PvsRegistrationReady state) {
+    if (_preloadApplied) return;
+    _preloadApplied = true;
+    _preloadedBusinessName = state.businessName;
+    _preloadedCuit = state.cuitNumber;
+    _preloadedIibb = state.ingresosBrutosNumber;
+    if (state.email != null && state.email!.isNotEmpty) {
+      _emailController.text = state.email!;
+    }
+    if (state.address != null && state.address!.isNotEmpty) {
+      _addressController.text = state.address!;
     }
   }
 
-  Future<void> _takePhoto() async {
-    if (_localPhotos.length >= _maxPhotos) return;
-
+  Future<void> _applyGeoPoint(Future<PvsGeoPoint> Function() fetch) async {
+    if (_locating) return;
+    setState(() => _locating = true);
     try {
-      final xFile = await ImagePicker().pickImage(
-        source: ImageSource.camera,
-        imageQuality: 85,
-      );
-      if (!mounted || xFile == null) return;
-
-      final size = await File(xFile.path).length();
-      setState(() {
-        _localPhotos.add(PickedLocalFile.fromXFile(xFile, size: size));
-      });
-    } catch (_) {
+      final point = await fetch();
       if (!mounted) return;
-      final isDesktop = !kIsWeb &&
-          (defaultTargetPlatform == TargetPlatform.windows ||
-              defaultTargetPlatform == TargetPlatform.linux ||
-              defaultTargetPlatform == TargetPlatform.macOS);
+      setState(() {
+        _latitude = point.latitude;
+        _longitude = point.longitude;
+      });
+    } catch (e) {
+      if (!mounted) return;
       _showRequiredSnack(
-        isDesktop
-            ? 'La cámara no está disponible en este dispositivo. Usá “Cargar desde galería”.'
-            : 'No se pudo abrir la cámara',
+        e is StateError ? e.message : 'No se pudieron obtener las coordenadas.',
       );
+    } finally {
+      if (mounted) setState(() => _locating = false);
     }
   }
 
-  Future<void> _pickPhotosFromGallery() async {
-    if (_localPhotos.length >= _maxPhotos) return;
-
-    final files = await FilePicker.pickFiles(type: FileType.image);
-    if (!mounted || files.isEmpty) return;
-
-    setState(() {
-      for (final file in files) {
-        if (_localPhotos.length >= _maxPhotos) break;
-        _localPhotos.add(PickedLocalFile.fromPlatformFile(file));
-      }
-    });
-  }
-
-  void _removePhoto(int index) {
-    setState(() => _localPhotos.removeAt(index));
-  }
-
-  Future<PickedLocalFile?> _pickPdf() async {
-    final file = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: const ['pdf'],
+  Future<void> _searchAddressOnMap() {
+    return _applyGeoPoint(
+      () => _locationService.geocodeAddress(_addressController.text),
     );
-    if (!mounted || file == null) return null;
-    return PickedLocalFile.fromPlatformFile(file);
   }
 
-  Future<void> _pickIngresosBrutosCertificate() async {
-    final file = await _pickPdf();
-    if (file == null) return;
-    setState(() => _ingresosBrutosCertificate = file);
-  }
-
-  void _clearIngresosBrutosCertificate() {
-    setState(() => _ingresosBrutosCertificate = null);
-  }
-
-  Future<void> _pickCuitCertificate() async {
-    final file = await _pickPdf();
-    if (file == null) return;
-    setState(() => _cuitCertificate = file);
-  }
-
-  void _clearCuitCertificate() {
-    setState(() => _cuitCertificate = null);
+  Future<void> _captureLocation() {
+    return _applyGeoPoint(_locationService.getCurrentCoordinates);
   }
 
   void _showRequiredSnack(String message) {
@@ -176,28 +186,258 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     );
   }
 
-  bool _validateCurrentStep() {
+  void _showInfoSnack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<PickedLocalFile?> _pickPhoto() async {
+    final photos = await _pickPhotos(maxCount: 1);
+    return photos.isEmpty ? null : photos.first;
+  }
+
+  /// Cámara: 1 foto. Galería: hasta [maxCount] en una sola selección.
+  Future<List<PickedLocalFile>> _pickPhotos({required int maxCount}) async {
+    if (maxCount <= 0) return const [];
+
+    final choice = await showPhotoSourceSheet(context);
+    if (!mounted || choice == null) return const [];
+
+    switch (choice) {
+      case PhotoSource.camera:
+        try {
+          final xFile = await ImagePicker().pickImage(
+            source: ImageSource.camera,
+            imageQuality: 85,
+          );
+          if (!mounted || xFile == null) return const [];
+          final size = await File(xFile.path).length();
+          return [PickedLocalFile.fromXFile(xFile, size: size)];
+        } catch (_) {
+          if (!mounted) return const [];
+          final isDesktop = !kIsWeb &&
+              (defaultTargetPlatform == TargetPlatform.windows ||
+                  defaultTargetPlatform == TargetPlatform.linux ||
+                  defaultTargetPlatform == TargetPlatform.macOS);
+          _showRequiredSnack(
+            isDesktop
+                ? 'La cámara no está disponible. Usá galería.'
+                : 'No se pudo abrir la cámara',
+          );
+          return const [];
+        }
+      case PhotoSource.gallery:
+        return _pickGalleryPhotos(maxCount: maxCount);
+    }
+  }
+
+  Future<List<PickedLocalFile>> _pickGalleryPhotos({
+    required int maxCount,
+  }) async {
+    final isDesktop = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux ||
+            defaultTargetPlatform == TargetPlatform.macOS);
+
+    // En Android/iOS, ImagePicker.pickMultiImage es el que respeta
+    // la selección múltiple de la galería (FilePicker a menudo devolvía 1).
+    if (!isDesktop) {
+      try {
+        final xFiles = await ImagePicker().pickMultiImage(
+          imageQuality: 85,
+          limit: maxCount,
+        );
+        if (!mounted || xFiles.isEmpty) return const [];
+        final picked = <PickedLocalFile>[];
+        for (final xFile in xFiles.take(maxCount)) {
+          final size = await File(xFile.path).length();
+          picked.add(PickedLocalFile.fromXFile(xFile, size: size));
+        }
+        return picked;
+      } catch (_) {
+        // Fallback a FilePicker si el picker nativo falla.
+      }
+    }
+
+    if (maxCount == 1) {
+      final file = await FilePicker.pickFile(type: FileType.image);
+      if (!mounted || file == null) return const [];
+      return [PickedLocalFile.fromPlatformFile(file)];
+    }
+
+    final files = await FilePicker.pickFiles(type: FileType.image);
+    if (!mounted || files.isEmpty) return const [];
+    final selected = files.take(maxCount).toList();
+    if (files.length > maxCount) {
+      _showInfoSnack(
+        'Solo se pueden adjuntar $maxCount fotos. '
+        'Se tomaron las primeras $maxCount.',
+      );
+    }
+    return selected.map(PickedLocalFile.fromPlatformFile).toList();
+  }
+
+  Future<PickedLocalFile?> _pickDocumentFile() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (!mounted || file == null) return null;
+    return PickedLocalFile.fromPlatformFile(file);
+  }
+
+  Future<PickedLocalFile?> _pickPdfOnly() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf'],
+    );
+    if (!mounted || file == null) return null;
+    return PickedLocalFile.fromPlatformFile(file);
+  }
+
+  Future<bool> _validateDniPath(String? path, {required String side}) async {
+    if (path == null || path.isEmpty) return false;
+    setState(() => _validatingOcr = true);
+    try {
+      final result = await _ocr.validateDniImage(path, side: side);
+      if (!result.isValid) {
+        _showRequiredSnack(result.message);
+        return false;
+      }
+      if (result.message.isNotEmpty) {
+        _showInfoSnack(result.message);
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => _validatingOcr = false);
+    }
+  }
+
+  Future<bool> _validateCertificatePath(String? path) async {
+    if (path == null || path.isEmpty) return false;
+    setState(() => _validatingOcr = true);
+    try {
+      final result = await _ocr.validateCertificateEmission(path);
+      if (!result.isValid) {
+        _showRequiredSnack(result.message);
+        return false;
+      }
+      _certificateEmissionDate = result.emissionDate;
+      if (result.message.isNotEmpty) {
+        _showInfoSnack(result.message);
+      }
+      return true;
+    } finally {
+      if (mounted) setState(() => _validatingOcr = false);
+    }
+  }
+
+  Future<void> _pickAndValidateDniFront() async {
+    final file = await _pickPhoto();
+    if (file?.path == null) return;
+    final ok = await _validateDniPath(file!.path, side: 'front');
+    if (!ok || !mounted) return;
+    setState(() => _dniFront = file);
+  }
+
+  Future<void> _pickAndValidateDniBack() async {
+    final file = await _pickPhoto();
+    if (file?.path == null) return;
+    final ok = await _validateDniPath(file!.path, side: 'back');
+    if (!ok || !mounted) return;
+    setState(() => _dniBack = file);
+  }
+
+  Future<void> _pickMemberFront(int index) async {
+    final file = await _pickPhoto();
+    if (file?.path == null) return;
+    final ok = await _validateDniPath(file!.path, side: 'front');
+    if (!ok || !mounted) return;
+    setState(() => _members[index].front = file);
+  }
+
+  Future<void> _pickMemberBack(int index) async {
+    final file = await _pickPhoto();
+    if (file?.path == null) return;
+    final ok = await _validateDniPath(file!.path, side: 'back');
+    if (!ok || !mounted) return;
+    setState(() => _members[index].back = file);
+  }
+
+  Future<void> _pickCuitCertificate() async {
+    final file = await _pickDocumentFile();
+    if (file?.path == null) return;
+    final ok = await _validateCertificatePath(file!.path);
+    if (!ok || !mounted) return;
+    setState(() => _cuitCertificate = file);
+  }
+
+  Future<void> _pickIibbCertificate() async {
+    final file = await _pickDocumentFile();
+    if (file?.path == null) return;
+    final ok = await _validateCertificatePath(file!.path);
+    if (!ok || !mounted) return;
+    setState(() => _iibbCertificate = file);
+  }
+
+  Future<bool> _validateCurrentStep() async {
     switch (_currentStep) {
       case 0:
-        return _businessNameFormKey.currentState?.validate() ?? false;
-      case 1:
-        if (_localPhotos.isEmpty) {
-          _showRequiredSnack('Agregá al menos una foto del local');
+        if (_accountType == null) {
+          _showRequiredSnack('Seleccioná el tipo de cuenta');
           return false;
         }
         return true;
+      case 1:
+        return _commerceFormKey.currentState?.validate() ?? false;
       case 2:
-        final numbersOk =
-            _certificatesFormKey.currentState?.validate() ?? false;
-        if (!numbersOk) return false;
-        if (_ingresosBrutosCertificate == null) {
+        if (_accountType!.requiresSingleDni) {
+          if (_dniFront?.path == null || _dniBack?.path == null) {
+            _showRequiredSnack('Adjuntá DNI frente y dorso');
+            return false;
+          }
+          return true;
+        }
+        if (_members.isEmpty ||
+            _members.any((m) => m.front?.path == null || m.back?.path == null)) {
           _showRequiredSnack(
-            'Adjuntá el PDF del certificado de ingresos brutos',
+            'Adjuntá frente y dorso del DNI de cada miembro',
           );
           return false;
         }
-        if (_cuitCertificate == null) {
-          _showRequiredSnack('Adjuntá el PDF del certificado CUIT');
+        return true;
+      case 3:
+        switch (_accountType!) {
+          case PvsAccountType.monotributista:
+            if (_cuitCertificate?.path == null) {
+              _showRequiredSnack('Adjuntá la constancia de CUIT');
+              return false;
+            }
+            return true;
+          case PvsAccountType.responsableInscripto:
+            if (_iibbCertificate?.path == null) {
+              _showRequiredSnack('Adjuntá la constancia de Ingresos Brutos');
+              return false;
+            }
+            return true;
+          case PvsAccountType.sociedades:
+            if (_estatuto?.path == null ||
+                _actaDirectorio?.path == null ||
+                _designacionCargos?.path == null) {
+              _showRequiredSnack(
+                'Adjuntá estatuto, acta de directorio y designación de cargos',
+              );
+              return false;
+            }
+            return true;
+        }
+      case 4:
+        if (_storefrontPhotos.isEmpty) {
+          _showRequiredSnack('Adjuntá al menos una foto del local');
           return false;
         }
         return true;
@@ -206,50 +446,16 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     }
   }
 
-  void _goToNextStep() {
-    if (!_validateCurrentStep()) return;
+  Future<void> _goToNextStep() async {
+    if (_validatingOcr) return;
+    final ok = await _validateCurrentStep();
+    if (!ok || !mounted) return;
 
     if (_currentStep < _totalSteps - 1) {
       setState(() => _currentStep++);
       return;
     }
-
     _submitRegistration();
-  }
-
-  void _submitRegistration() {
-    final photoPaths = _localPhotos
-        .map((e) => e.path)
-        .whereType<String>()
-        .where((path) => path.isNotEmpty)
-        .toList();
-    final iibbPath = _ingresosBrutosCertificate?.path;
-    final cuitPath = _cuitCertificate?.path;
-
-    if (photoPaths.length != _localPhotos.length ||
-        iibbPath == null ||
-        iibbPath.isEmpty ||
-        cuitPath == null ||
-        cuitPath.isEmpty) {
-      _showRequiredSnack(
-        'No se pudo leer algún archivo local. Volvé a adjuntarlo.',
-      );
-      return;
-    }
-
-    context.read<PvsRegistrationBloc>().add(
-          SubmitPvsRegistrationRequested(
-            PvsRegistrationDraft(
-              businessName: _businessNameController.text.trim(),
-              ingresosBrutosNumber:
-                  _ingresosBrutosNumberController.text.trim(),
-              cuitNumber: _cuitNumberController.text.trim(),
-              localPhotoPaths: photoPaths,
-              ingresosBrutosCertificatePath: iibbPath,
-              cuitCertificatePath: cuitPath,
-            ),
-          ),
-        );
   }
 
   void _goToPreviousStep() {
@@ -258,36 +464,177 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     }
   }
 
+  void _submitRegistration() {
+    final type = _accountType!;
+    final storefrontPaths = _storefrontPhotos
+        .map((e) => e.path)
+        .whereType<String>()
+        .where((path) => path.isNotEmpty)
+        .toList();
+    if (storefrontPaths.length != _storefrontPhotos.length) {
+      _showRequiredSnack(
+        'No se pudo leer alguna foto del local. Volvé a adjuntarla.',
+      );
+      return;
+    }
+
+    final members = <PvsMemberDniDraft>[];
+    if (type.requiresMemberDnis) {
+      for (final m in _members) {
+        members.add(
+          PvsMemberDniDraft(
+            dniFrontPath: m.front!.path!,
+            dniBackPath: m.back!.path!,
+          ),
+        );
+      }
+    }
+
+    context.read<PvsRegistrationBloc>().add(
+          SubmitPvsRegistrationRequested(
+            PvsRegistrationDraft(
+              accountType: type,
+              fantasyName: _fantasyNameController.text.trim(),
+              email: _emailController.text.trim(),
+              phone: _phoneController.text.trim(),
+              address: _addressController.text.trim(),
+              latitude: _latitude,
+              longitude: _longitude,
+              businessName: _preloadedBusinessName,
+              cuitNumber: _preloadedCuit,
+              ingresosBrutosNumber: _preloadedIibb,
+              storefrontPhotoPaths: storefrontPaths,
+              dniFrontPath: type.requiresSingleDni ? _dniFront?.path : null,
+              dniBackPath: type.requiresSingleDni ? _dniBack?.path : null,
+              members: members,
+              contactName: type == PvsAccountType.sociedades
+                  ? _contactNameController.text.trim()
+                  : null,
+              cuitCertificatePath: type.requiresCuitCertificate
+                  ? _cuitCertificate?.path
+                  : null,
+              iibbCertificatePath: type.requiresIibbCertificate
+                  ? _iibbCertificate?.path
+                  : null,
+              certificateEmissionDate: _certificateEmissionDate,
+              estatutoPath:
+                  type.requiresSocietyDocs ? _estatuto?.path : null,
+              actaDirectorioPath:
+                  type.requiresSocietyDocs ? _actaDirectorio?.path : null,
+              poderesPath: type.requiresSocietyDocs ? _poderes?.path : null,
+              designacionCargosPath: type.requiresSocietyDocs
+                  ? _designacionCargos?.path
+                  : null,
+            ),
+          ),
+        );
+  }
+
   Widget _buildStepContent({required bool submitting}) {
+    final enabled = !submitting && !_validatingOcr;
     switch (_currentStep) {
       case 0:
-        return BusinessNameStep(
-          formKey: _businessNameFormKey,
-          controller: _businessNameController,
-          enabled: !submitting,
-          onSubmitted: _goToNextStep,
+        return AccountTypeStep(
+          selected: _accountType,
+          enabled: enabled,
+          onSelected: (type) => setState(() {
+            _accountType = type;
+            _certificateEmissionDate = null;
+          }),
         );
       case 1:
-        return LocalPhotosStep(
-          photos: _localPhotos,
-          maxPhotos: _maxPhotos,
-          enabled: !submitting,
-          onAdd: _onAddPhotoPressed,
-          onRemove: _removePhoto,
+        return CommerceDataStep(
+          formKey: _commerceFormKey,
+          accountType: _accountType!,
+          fantasyNameController: _fantasyNameController,
+          emailController: _emailController,
+          phoneController: _phoneController,
+          addressController: _addressController,
+          contactNameController: _contactNameController,
+          enabled: enabled,
+          latitude: _latitude,
+          longitude: _longitude,
+          locating: _locating,
+          onSearchAddress: _searchAddressOnMap,
+          onCaptureLocation: _captureLocation,
+          onClearLocation: () => setState(() {
+            _latitude = null;
+            _longitude = null;
+          }),
         );
       case 2:
-        return CertificatesStep(
-          formKey: _certificatesFormKey,
-          ingresosBrutosController: _ingresosBrutosNumberController,
-          cuitController: _cuitNumberController,
-          ingresosBrutosCertificate: _ingresosBrutosCertificate,
+        return IdentityStep(
+          isSociety: _accountType == PvsAccountType.sociedades,
+          dniFront: _dniFront,
+          dniBack: _dniBack,
+          members: _members,
+          enabled: enabled,
+          validating: _validatingOcr,
+          onPickDniFront: _pickAndValidateDniFront,
+          onPickDniBack: _pickAndValidateDniBack,
+          onClearDniFront: () => setState(() => _dniFront = null),
+          onClearDniBack: () => setState(() => _dniBack = null),
+          onAddMember: () => setState(() => _members.add(MemberDniPick())),
+          onRemoveMember: (i) => setState(() => _members.removeAt(i)),
+          onPickMemberFront: _pickMemberFront,
+          onPickMemberBack: _pickMemberBack,
+        );
+      case 3:
+        return DocumentsStep(
+          accountType: _accountType!,
+          enabled: enabled,
+          validating: _validatingOcr,
           cuitCertificate: _cuitCertificate,
-          enabled: !submitting,
-          onPickIngresosBrutos: _pickIngresosBrutosCertificate,
-          onClearIngresosBrutos: _clearIngresosBrutosCertificate,
+          iibbCertificate: _iibbCertificate,
+          estatuto: _estatuto,
+          actaDirectorio: _actaDirectorio,
+          poderes: _poderes,
+          designacionCargos: _designacionCargos,
           onPickCuit: _pickCuitCertificate,
-          onClearCuit: _clearCuitCertificate,
-          onSubmit: _goToNextStep,
+          onClearCuit: () => setState(() {
+            _cuitCertificate = null;
+            _certificateEmissionDate = null;
+          }),
+          onPickIibb: _pickIibbCertificate,
+          onClearIibb: () => setState(() {
+            _iibbCertificate = null;
+            _certificateEmissionDate = null;
+          }),
+          onPickEstatuto: () async {
+            final f = await _pickPdfOnly();
+            if (f != null) setState(() => _estatuto = f);
+          },
+          onClearEstatuto: () => setState(() => _estatuto = null),
+          onPickActa: () async {
+            final f = await _pickPdfOnly();
+            if (f != null) setState(() => _actaDirectorio = f);
+          },
+          onClearActa: () => setState(() => _actaDirectorio = null),
+          onPickPoderes: () async {
+            final f = await _pickPdfOnly();
+            if (f != null) setState(() => _poderes = f);
+          },
+          onClearPoderes: () => setState(() => _poderes = null),
+          onPickDesignacion: () async {
+            final f = await _pickPdfOnly();
+            if (f != null) setState(() => _designacionCargos = f);
+          },
+          onClearDesignacion: () => setState(() => _designacionCargos = null),
+        );
+      case 4:
+        return StorefrontStep(
+          photos: _storefrontPhotos,
+          maxPhotos: _maxStorefrontPhotos,
+          enabled: enabled,
+          onAdd: () async {
+            final remaining =
+                _maxStorefrontPhotos - _storefrontPhotos.length;
+            if (remaining <= 0) return;
+            final picked = await _pickPhotos(maxCount: remaining);
+            if (picked.isEmpty || !mounted) return;
+            setState(() => _storefrontPhotos.addAll(picked));
+          },
+          onRemove: (i) => setState(() => _storefrontPhotos.removeAt(i)),
         );
       default:
         return const SizedBox.shrink();
@@ -297,9 +644,17 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<PvsRegistrationBloc, PvsRegistrationState>(
+      listenWhen: (previous, current) {
+        if (current is PvsRegistrationSubmitSuccess) return true;
+        if (current is PvsRegistrationReady) {
+          return previous is! PvsRegistrationReady ||
+              current.submitError != previous.submitError;
+        }
+        return false;
+      },
       listener: (context, state) async {
         if (state is PvsRegistrationReady) {
-          _applyFiscalPreload(state);
+          _applyPreload(state);
           final error = state.submitError;
           if (error != null) {
             _showRequiredSnack(error);
@@ -309,11 +664,18 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
           }
         } else if (state is PvsRegistrationSubmitSuccess) {
           await showSubmissionSentDialog(context);
+          if (!context.mounted) return;
+          context.go(RoutePaths.pos);
         }
       },
+      buildWhen: (previous, current) =>
+          current is! PvsRegistrationSubmitSuccess,
       builder: (context, state) {
         final isPreloading = state is PvsRegistrationInitial ||
             state is PvsRegistrationPreloading;
+        final alreadySubmitted = state is PvsRegistrationAlreadySubmitted
+            ? state
+            : null;
         final ready = state is PvsRegistrationReady ? state : null;
         final submitting = ready?.isSubmitting ?? false;
         final preloadNotice = ready?.preloadNotice;
@@ -328,7 +690,7 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
                       children: [
                         CircularProgressIndicator(),
                         SizedBox(height: AppDimensions.paddingM),
-                        Text('Cargando datos fiscales...'),
+                        Text('Cargando datos...'),
                       ],
                     )
                   : SingleChildScrollView(
@@ -345,67 +707,89 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
                                 padding: const EdgeInsets.all(
                                   AppDimensions.paddingXL,
                                 ),
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    const RegistrationFormHeader(),
-                                    if (preloadNotice != null) ...[
-                                      const SizedBox(
-                                        height: AppDimensions.paddingM,
-                                      ),
-                                      RegistrationPreloadBanner(
-                                        message: preloadNotice,
-                                      ),
-                                    ],
-                                    const SizedBox(
-                                      height: AppDimensions.paddingL,
-                                    ),
-                                    RegistrationStepIndicator(
-                                      currentStep: _currentStep,
-                                      totalSteps: _totalSteps,
-                                    ),
-                                    const SizedBox(
-                                      height: AppDimensions.paddingL,
-                                    ),
-                                    Text(
-                                      _stepTitles[_currentStep],
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
+                                child: alreadySubmitted != null
+                                    ? RegistrationStatusView(
+                                        registration:
+                                            alreadySubmitted.registration,
+                                        onGoHome: () =>
+                                            context.go(RoutePaths.pos),
+                                        onDebugClear: () {
+                                          _resetWizardLocalState();
+                                          context
+                                              .read<PvsRegistrationBloc>()
+                                              .add(
+                                                DebugClearPvsRegistrationRequested(
+                                                  alreadySubmitted
+                                                      .registration,
+                                                ),
+                                              );
+                                        },
+                                      )
+                                    : Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          const RegistrationFormHeader(),
+                                          if (preloadNotice != null) ...[
+                                            const SizedBox(
+                                              height: AppDimensions.paddingM,
+                                            ),
+                                            RegistrationPreloadBanner(
+                                              message: preloadNotice,
+                                            ),
+                                          ],
+                                          const SizedBox(
+                                            height: AppDimensions.paddingL,
                                           ),
-                                    ),
-                                    const SizedBox(
-                                      height: AppDimensions.paddingXS,
-                                    ),
-                                    Text(
-                                      _stepSubtitles[_currentStep],
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            color: AppColors.textSecondary,
+                                          RegistrationStepIndicator(
+                                            currentStep: _currentStep,
+                                            totalSteps: _totalSteps,
                                           ),
-                                    ),
-                                    const SizedBox(
-                                      height: AppDimensions.paddingL,
-                                    ),
-                                    _buildStepContent(submitting: submitting),
-                                    const SizedBox(
-                                      height: AppDimensions.paddingXL,
-                                    ),
-                                    RegistrationNavButtons(
-                                      showBack: _currentStep > 0,
-                                      isLastStep:
-                                          _currentStep == _totalSteps - 1,
-                                      submitting: submitting,
-                                      onBack: _goToPreviousStep,
-                                      onNext: _goToNextStep,
-                                    ),
-                                  ],
-                                ),
+                                          const SizedBox(
+                                            height: AppDimensions.paddingL,
+                                          ),
+                                          Text(
+                                            _stepTitles[_currentStep],
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                          const SizedBox(
+                                            height: AppDimensions.paddingXS,
+                                          ),
+                                          Text(
+                                            _stepSubtitles[_currentStep],
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodyMedium
+                                                ?.copyWith(
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                          ),
+                                          const SizedBox(
+                                            height: AppDimensions.paddingL,
+                                          ),
+                                          _buildStepContent(
+                                            submitting: submitting,
+                                          ),
+                                          const SizedBox(
+                                            height: AppDimensions.paddingXL,
+                                          ),
+                                          RegistrationNavButtons(
+                                            showBack: _currentStep > 0,
+                                            isLastStep: _currentStep ==
+                                                _totalSteps - 1,
+                                            submitting: submitting ||
+                                                _validatingOcr,
+                                            onBack: _goToPreviousStep,
+                                            onNext: _goToNextStep,
+                                          ),
+                                        ],
+                                      ),
                               ),
                             ),
                           ],

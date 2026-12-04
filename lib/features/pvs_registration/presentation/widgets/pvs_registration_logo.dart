@@ -5,7 +5,7 @@ class PvsRegistrationLogo extends StatelessWidget {
 
   const PvsRegistrationLogo({
     super.key,
-    this.height = 56,
+    this.height = 96,
   });
 
   @override

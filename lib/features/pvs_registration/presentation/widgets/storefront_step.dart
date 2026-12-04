@@ -4,17 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/models/picked_local_file.dart';
-import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_section_label.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_styles.dart';
 
-class LocalPhotosStep extends StatelessWidget {
-  final List<PickedLocalFile> photos;
-  final int maxPhotos;
-  final bool enabled;
-  final VoidCallback onAdd;
-  final ValueChanged<int> onRemove;
-
-  const LocalPhotosStep({
+class StorefrontStep extends StatelessWidget {
+  const StorefrontStep({
     super.key,
     required this.photos,
     required this.maxPhotos,
@@ -23,16 +16,25 @@ class LocalPhotosStep extends StatelessWidget {
     required this.onRemove,
   });
 
+  final List<PickedLocalFile> photos;
+  final int maxPhotos;
+  final bool enabled;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onRemove;
+
   @override
   Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        RegistrationSectionLabel(
-          title: 'Fotos del local',
-          subtitle: 'Máximo $maxPhotos (${photos.length}/$maxPhotos)',
+        Text(
+          'Agregá entre 1 y $maxPhotos fotos del frente del local. '
+          'Desde galería podés seleccionar varias a la vez.',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.textSecondary,
+              ),
         ),
-        const SizedBox(height: AppDimensions.paddingS),
+        const SizedBox(height: AppDimensions.paddingM),
         Wrap(
           spacing: AppDimensions.paddingS,
           runSpacing: AppDimensions.paddingS,
@@ -53,87 +55,80 @@ class LocalPhotosStep extends StatelessWidget {
 }
 
 class _PhotoThumb extends StatelessWidget {
-  final PickedLocalFile file;
-  final bool enabled;
-  final VoidCallback onRemove;
-
   const _PhotoThumb({
     required this.file,
     required this.enabled,
     required this.onRemove,
   });
 
+  final PickedLocalFile file;
+  final bool enabled;
+  final VoidCallback onRemove;
+
   @override
   Widget build(BuildContext context) {
-    final path = file.path;
     return Stack(
-      clipBehavior: Clip.none,
       children: [
         ClipRRect(
           borderRadius: BorderRadius.circular(AppDimensions.borderRadiusM),
           child: SizedBox(
-            width: 88,
-            height: 88,
-            child: path != null && path.isNotEmpty
+            width: 96,
+            height: 96,
+            child: file.path != null
                 ? Image.file(
-                    File(path),
+                    File(file.path!),
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _fallback(),
+                    errorBuilder: (_, __, ___) => Container(
+                      color: AppColors.background,
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.broken_image),
+                    ),
                   )
-                : _fallback(),
+                : Container(
+                    color: AppColors.background,
+                    alignment: Alignment.center,
+                    child: const Icon(Icons.image),
+                  ),
           ),
         ),
         if (enabled)
           Positioned(
-            top: -8,
-            right: -8,
-            child: Material(
-              color: AppColors.error,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: onRemove,
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(Icons.close, size: 16, color: Colors.white),
-                ),
+            top: 0,
+            right: 0,
+            child: IconButton(
+              visualDensity: VisualDensity.compact,
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.black54,
+                foregroundColor: Colors.white,
               ),
+              icon: const Icon(Icons.close, size: 16),
+              onPressed: onRemove,
             ),
           ),
       ],
     );
   }
-
-  Widget _fallback() {
-    return ColoredBox(
-      color: AppColors.background,
-      child: Center(
-        child: Text(
-          file.name,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 10),
-        ),
-      ),
-    );
-  }
 }
 
 class _AddPhotoButton extends StatelessWidget {
+  const _AddPhotoButton({required this.enabled, required this.onTap});
+
   final bool enabled;
   final VoidCallback onTap;
-
-  const _AddPhotoButton({required this.enabled, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 88,
-      height: 88,
+      width: 96,
+      height: 96,
       child: OutlinedButton(
         onPressed: enabled ? onTap : null,
         style: RegistrationStyles.outlineButton.copyWith(
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimensions.borderRadiusM),
+            ),
+          ),
           padding: const WidgetStatePropertyAll(EdgeInsets.zero),
         ),
         child: const Column(

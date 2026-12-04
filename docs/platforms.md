@@ -41,6 +41,20 @@ Otros breakpoints locales:
 
 Misma app; UI vía `LayoutSpec` y widgets responsive. Sin printer built-in ni SPI: customer display puede ser no-op si no hay segunda pantalla.
 
+## OCR alta PVS
+
+- `google_mlkit_text_recognition` + render PDF (`pdfx`) para DNI y fecha de emisión de constancias.
+- **Solo Android/iOS** bloquean si OCR falla. En Windows la validación OCR se omite (aviso) porque ML Kit no corre en desktop.
+- On/off únicamente en [`FeatureFlags`](../lib/core/config/feature_flags.dart): `enablePvsDniOcr` / `enablePvsCertificateOcr`.
+
+## Ubicación alta PVS (domicilio)
+
+- Coordenadas opcionales (`latitude` / `longitude`) junto al texto de domicilio.
+- **Mapa:** `flutter_map` + OSM (todas las plataformas).
+- **Buscar dirección:** `geocoding` nativo en Android/iOS/macOS; en **Windows** (y fallback) Nominatim HTTP — el plugin `geocoding` no tiene impl Windows.
+- **GPS actual:** `geolocator` (sí soporta Windows); errores se muestran en snack, no tumban el POS.
+- Registrar `PvsLocationService` como lazy en DI: no llama APIs nativas al arrancar Windows.
+
 ## Web
 
 - Impresión: `PrinterWebDatasourceImpl` → proxy `http://localhost:3000` (registro condicional en DI con `kIsWeb`).

@@ -9,6 +9,9 @@ abstract class PvsRegistrationStorageDataSource {
     required String localPath,
     required String contentType,
   });
+
+  /// Borra todos los archivos bajo [folderPath] (y subcarpetas).
+  Future<void> deleteFolder(String folderPath);
 }
 
 class PvsRegistrationStorageDataSourceImpl
@@ -35,6 +38,25 @@ class PvsRegistrationStorageDataSourceImpl
       SettableMetadata(contentType: contentType),
     );
     return ref.getDownloadURL();
+  }
+
+  @override
+  Future<void> deleteFolder(String folderPath) async {
+    final trimmed = folderPath.trim();
+    if (trimmed.isEmpty) return;
+
+    final ref = _storage.ref().child(trimmed);
+    await _deleteRefRecursive(ref);
+  }
+
+  Future<void> _deleteRefRecursive(Reference ref) async {
+    final listed = await ref.listAll();
+    for (final item in listed.items) {
+      await item.delete();
+    }
+    for (final prefix in listed.prefixes) {
+      await _deleteRefRecursive(prefix);
+    }
   }
 
   static String contentTypeForPath(String localPath) {

@@ -10,6 +10,8 @@ list(APPEND FLUTTER_PLUGIN_LIST
   firebase_core
   firebase_remote_config
   firebase_storage
+  geolocator_windows
+  pdfx
   screen_retriever_windows
   url_launcher_windows
   webview_flutter_windows

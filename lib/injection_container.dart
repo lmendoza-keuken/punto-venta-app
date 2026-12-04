@@ -36,6 +36,10 @@ import 'package:punto_venta_app/features/pvs_registration/data/datasources/pvs_r
 import 'package:punto_venta_app/features/pvs_registration/data/datasources/pvs_registration_storage_datasource.dart';
 import 'package:punto_venta_app/features/pvs_registration/data/repositories/pvs_registration_repository_impl.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/repositories/pvs_registration_repository.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/services/pvs_document_ocr_validator.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/services/pvs_location_service.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/usecases/delete_pvs_registration_usecase.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/usecases/get_latest_pvs_registration_usecase.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/usecases/preload_pvs_registration_fiscal_data_usecase.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/usecases/submit_pvs_registration_usecase.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_bloc.dart';
@@ -316,13 +320,22 @@ productImagesRepository: sl(),
     ),
   );
   sl.registerLazySingleton(() => SubmitPvsRegistrationUsecase(sl()));
+  sl.registerLazySingleton(() => GetLatestPvsRegistrationUsecase(sl()));
+  sl.registerLazySingleton(() => DeletePvsRegistrationUsecase(sl()));
   sl.registerLazySingleton(
-    () => PreloadPvsRegistrationFiscalDataUsecase(sl()),
+    () => PreloadPvsRegistrationFiscalDataUsecase(
+      fiscalIssuerDataRepository: sl(),
+      authLocalDataSource: sl(),
+    ),
   );
+  sl.registerLazySingleton(() => PvsDocumentOcrValidator());
+  sl.registerLazySingleton(() => PvsLocationService());
   sl.registerFactory(
     () => PvsRegistrationBloc(
       preloadPvsRegistrationFiscalDataUsecase: sl(),
+      getLatestPvsRegistrationUsecase: sl(),
       submitPvsRegistrationUsecase: sl(),
+      deletePvsRegistrationUsecase: sl(),
     ),
   );
   sl.registerLazySingleton<UserApiService>(

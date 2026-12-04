@@ -9,6 +9,7 @@ class CertificateTile extends StatelessWidget {
   final bool enabled;
   final VoidCallback onPick;
   final VoidCallback onClear;
+  final String pickLabel;
 
   const CertificateTile({
     super.key,
@@ -16,6 +17,7 @@ class CertificateTile extends StatelessWidget {
     required this.enabled,
     required this.onPick,
     required this.onClear,
+    this.pickLabel = 'Seleccionar PDF',
   });
 
   @override
@@ -23,8 +25,8 @@ class CertificateTile extends StatelessWidget {
     if (file == null) {
       return OutlinedButton.icon(
         onPressed: enabled ? onPick : null,
-        icon: const Icon(Icons.picture_as_pdf_outlined),
-        label: const Text('Seleccionar PDF'),
+        icon: const Icon(Icons.attach_file),
+        label: Text(pickLabel),
         style: RegistrationStyles.outlineButton.merge(
           OutlinedButton.styleFrom(
             padding: const EdgeInsets.symmetric(
