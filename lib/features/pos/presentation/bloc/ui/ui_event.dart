@@ -21,6 +21,15 @@ class ToggleDeleteMode extends UiEvent {}
 
 class ToggleBarcodeSearch extends UiEvent {}
 
+class SetBarcodeSearchEnabled extends UiEvent {
+  final bool enabled;
+
+  const SetBarcodeSearchEnabled(this.enabled);
+
+  @override
+  List<Object> get props => [enabled];
+}
+
 class ResetQuantity extends UiEvent {}
 
 class ResetUiState extends UiEvent {}

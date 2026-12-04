@@ -107,18 +107,25 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   ) async {
     emit(AuthLoading());
     try {
-      final result = await loginWithEmailUsecase(event.email);
+      final result = await loginWithEmailUsecase(
+        event.email,
+        password: event.password,
+      );
 
       if (result['autoSelected'] == true) {
         final company = result['companies'][0];
         final selectResult = await selectCompanyUsecase(
           result['email'],
-          company['id'],
+          company['id'] is int
+              ? company['id'] as int
+              : int.parse(company['id'].toString()),
         );
 
         emit(AuthCompanySelected(
           email: selectResult['email'],
-          companyId: selectResult['companyId'],
+          companyId: selectResult['companyId'] is int
+              ? selectResult['companyId'] as int
+              : int.parse(selectResult['companyId'].toString()),
           companyName: selectResult['companyName'],
         ));
       } else {

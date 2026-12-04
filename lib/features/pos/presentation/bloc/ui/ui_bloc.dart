@@ -7,6 +7,7 @@ class UiBloc extends Bloc<UiEvent, UiState> {
     on<SetQuantity>(_onSetQuantity);
     on<ToggleDeleteMode>(_onToggleDeleteMode);
     on<ToggleBarcodeSearch>(_onToggleBarcodeSearch);
+    on<SetBarcodeSearchEnabled>(_onSetBarcodeSearchEnabled);
     on<ResetQuantity>(_onResetQuantity);
     on<ResetUiState>(_onResetUiState);
     on<SetCartMode>(_onSetCartMode);
@@ -35,6 +36,17 @@ class UiBloc extends Bloc<UiEvent, UiState> {
       final currentState = state as UiLoaded;
       emit(currentState.copyWith(
           isBarcodeSearchEnabled: !currentState.isBarcodeSearchEnabled));
+    }
+  }
+
+  void _onSetBarcodeSearchEnabled(
+    SetBarcodeSearchEnabled event,
+    Emitter<UiState> emit,
+  ) {
+    if (state is UiLoaded) {
+      final currentState = state as UiLoaded;
+      if (currentState.isBarcodeSearchEnabled == event.enabled) return;
+      emit(currentState.copyWith(isBarcodeSearchEnabled: event.enabled));
     }
   }
 

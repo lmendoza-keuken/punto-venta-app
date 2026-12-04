@@ -5,6 +5,7 @@ import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
 import 'package:punto_venta_app/core/utils/extensions.dart';
 import 'package:punto_venta_app/core/utils/navigator_popup.dart';
+import 'package:punto_venta_app/features/auth/data/mocks/auth_testing_mock.dart';
 import 'package:punto_venta_app/features/auth/prensetation/bloc/auth_bloc.dart';
 import 'package:punto_venta_app/features/auth/prensetation/bloc/auth_state.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_pdv_config_usecase.dart';
@@ -73,11 +74,22 @@ class _PosMainPageState extends State<PosMainPage> {
       context.read<CartBloc>().add(ClearCart());
     }
 
+    _applyMockCashierUiDefaults();
     _initPdvConfigAndDefaultClient();
     _fetchAppConfig();
     bootstrapPvsCredentials();
 
     context.read<ProductBloc>().add(const LoadProducts());
+  }
+
+  void _applyMockCashierUiDefaults() {
+    final authState = context.read<AuthBloc>().state;
+    final user = authState is AuthAuthenticated ? authState.user : null;
+    if (!isAuthMockCashierUser(user)) return;
+
+    context.read<UiBloc>().add(
+          SetBarcodeSearchEnabled(kAuthMockBarcodeSearchEnabled),
+        );
   }
 
   Future<void> _initPdvConfigAndDefaultClient() async {

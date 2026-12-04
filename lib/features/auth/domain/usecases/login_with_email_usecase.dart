@@ -5,7 +5,10 @@ class LoginWithEmailUsecase {
 
   LoginWithEmailUsecase(this.repository);
 
-  Future<Map<String, dynamic>> call(String email) async {
-    return await repository.loginWithEmail(email);
+  Future<Map<String, dynamic>> call(
+    String email, {
+    String? password,
+  }) async {
+    return await repository.loginWithEmail(email, password: password);
   }
 }

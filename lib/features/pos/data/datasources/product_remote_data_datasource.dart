@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:punto_venta_app/core/network/error_handler.dart';
+import 'package:punto_venta_app/features/auth/data/mocks/auth_testing_products_mock.dart';
 import 'package:punto_venta_app/features/pos/data/models/barcode_model.dart';
 import 'package:punto_venta_app/features/pos/data/models/category_model.dart';
 import 'package:punto_venta_app/features/pos/data/models/precio_articulo_model.dart';
@@ -143,6 +144,29 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
         'DEBUG: getProducts() yielding cached products only. '
         'Count: ${_cachedMappedProducts!.length}',
       );
+      yield List<ProductModel>.from(_cachedMappedProducts!);
+      return;
+    }
+
+    final mockProducts = tryReadMockMappedProducts();
+    if (mockProducts != null) {
+      debugPrint(
+        'DEBUG: getProducts() MOCK catalog count=${mockProducts.length}',
+      );
+      _cachedMappedProducts = List<ProductModel>.from(mockProducts);
+      _cachedBarcodeToProductMap = {};
+      for (final product in _cachedMappedProducts!) {
+        final barcodes = product.barcodes;
+        if (barcodes == null) continue;
+        for (final barcodeObj in barcodes) {
+          if (barcodeObj.barcode != null) {
+            _cachedBarcodeToProductMap![barcodeObj.barcode.toString()] =
+                product;
+          }
+        }
+      }
+      _cachedBarcodes = tryReadMockBarcodes() ?? [];
+      _isAllProductsLoaded = true;
       yield List<ProductModel>.from(_cachedMappedProducts!);
       return;
     }
@@ -490,6 +514,13 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
       return _cachedCategories!;
     }
 
+    final mock = tryReadMockCategories();
+    if (mock != null) {
+      debugPrint('DEBUG: getCategories() MOCK count=${mock.length}');
+      _cachedCategories = mock;
+      return _cachedCategories!;
+    }
+
     try {
       _cachedCategories = await _apiService.getCategories();
       return _cachedCategories!;
@@ -507,6 +538,13 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     debugPrint('DEBUG: _fetchBarcodes() started');
     if (_cachedBarcodes != null) {
       debugPrint('DEBUG: _fetchBarcodes() returning cached barcodes. Count: ${_cachedBarcodes!.length}');
+      return _cachedBarcodes!;
+    }
+
+    final mock = tryReadMockBarcodes();
+    if (mock != null) {
+      debugPrint('DEBUG: _fetchBarcodes() MOCK count=${mock.length}');
+      _cachedBarcodes = mock;
       return _cachedBarcodes!;
     }
 

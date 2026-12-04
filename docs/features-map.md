@@ -5,7 +5,7 @@
 | Feature | Rol |
 |---------|-----|
 | `splash` | Arranque: update check Windows (Firestore) / Android (Remote Config + Play) + → `/login` |
-| `auth` | Google/email → empresas Firestore → selección empresa → login cajero (`POST users/login-cashier`); cambio rápido de cajero; bootstrap de config de empresa |
+| `auth` | Google (+ email/password manual si `kAuthMockEnabled`) → empresas Firestore/mock → selección empresa → login cajero (`POST users/login-cashier` / mock); cambio rápido de cajero; bootstrap de config de empresa |
 | `pos` | Feature monolítica: catálogo, carrito, checkout, QR MP/PVS, caja, reportes, liquidaciones, proveedores, etiquetas, impresión, config PDV |
 | `pvs_registration` | Alta cuenta PVS: tipos Monotributista / RI / Sociedades; precarga email+domicilio (+ coords opcionales vía geocode/GPS + mapa); DNI+OCR; constancias con validación de emisión ≤3 meses; si ya hay doc en `pvsAccountRegistrations` muestra estado (no reabre el wizard); Storage `{enterpriseId}/pvs_account_registrations/{id}` → Firestore `pointOfSale/{enterpriseId}/pvsAccountRegistrations`; sidebar |
 | `stock` | Stock y movimientos locales (SQLite) |

@@ -24,11 +24,15 @@ class LoginWithGoogleRequested extends AuthEvent {}
 
 class LoginWithEmailRequested extends AuthEvent {
   final String email;
+  final String? password;
 
-  const LoginWithEmailRequested({required this.email});
+  const LoginWithEmailRequested({
+    required this.email,
+    this.password,
+  });
 
   @override
-  List<Object> get props => [email];
+  List<Object> get props => [email, password ?? ''];
 }
 
 class CompanySelected extends AuthEvent {

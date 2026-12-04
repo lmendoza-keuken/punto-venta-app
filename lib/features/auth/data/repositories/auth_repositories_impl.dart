@@ -4,9 +4,11 @@ import 'package:punto_venta_app/features/auth/data/datasources/auth_local_dataso
 import 'package:punto_venta_app/features/auth/data/datasources/google_auth_datasource.dart';
 import 'package:punto_venta_app/features/auth/data/datasources/firestore_user_datasource.dart';
 import 'package:punto_venta_app/features/auth/data/datasources/user_api_datasource.dart';
+import 'package:punto_venta_app/features/auth/data/mocks/auth_testing_mock.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/mercado_pago_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/price_list_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/repositories/product_images_repository.dart';
+import 'package:punto_venta_app/features/pos/domain/repositories/product_repository.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/pvs_repository.dart';
 import 'package:punto_venta_app/features/auth/data/models/enterprise_model.dart';
 import 'package:punto_venta_app/features/auth/data/models/user_model.dart';
@@ -19,7 +21,8 @@ class AuthRepositoryImpl implements AuthRepository {
   final FirestoreUserDataSource firestoreUserDataSource;
   final UserApiDataSource userApiDataSource;
   final PriceListLocalDataSource priceListLocalDataSource;
-final ProductImagesRepository productImagesRepository;
+  final ProductImagesRepository productImagesRepository;
+  final ProductRepository productRepository;
   final MercadoPagoLocalDataSource mercadoPagoLocalDataSource;
   final PvsRepository pvsRepository;
 
@@ -29,7 +32,8 @@ final ProductImagesRepository productImagesRepository;
     required this.firestoreUserDataSource,
     required this.userApiDataSource,
     required this.priceListLocalDataSource,
-required this.productImagesRepository,
+    required this.productImagesRepository,
+    required this.productRepository,
     required this.mercadoPagoLocalDataSource,
     required this.pvsRepository,
   });
@@ -73,9 +77,25 @@ required this.productImagesRepository,
   }
 
   @override
-  Future<Map<String, dynamic>> loginWithEmail(String email) async {
+  Future<Map<String, dynamic>> loginWithEmail(
+    String email, {
+    String? password,
+  }) async {
     if (email.isEmpty) {
       throw Exception('El email no puede estar vacío');
+    }
+
+    if (kAuthMockEnabled &&
+        email.trim().toLowerCase() == kAuthMockEmail.toLowerCase()) {
+      final mock = tryReadMockEmailLoginResponse(
+        email: email,
+        password: password,
+      );
+      if (mock == null) {
+        throw Exception('Credenciales inválidas');
+      }
+      AppLogger.info('AuthRepository.loginWithEmail MOCK email=$email');
+      return mock;
     }
 
     try {
@@ -128,6 +148,31 @@ required this.productImagesRepository,
   @override
   Future<Map<String, dynamic>> selectCompany(
       String email, int companyId) async {
+    if (matchesAuthMockEmailLogin(email: email) &&
+        companyId == kAuthMockCompanyId) {
+      AppLogger.info(
+        'selectCompany MOCK email=$email companyId=$companyId',
+      );
+      final urls = kAuthMockEnterpriseLicenseBaseUrls();
+      ApiConfig.updateCompanyConfig(kAuthMockCompanyId.toString(), urls);
+
+      final enterpriseModel = EnterpriseModel(
+        id: kAuthMockCompanyId,
+        name: kAuthMockCompanyName,
+        baseUrl: ApiConfig.activeBaseUrl,
+        baseUrls: List<String>.from(ApiConfig.baseUrls),
+        listPriceId: kAuthMockListPriceId,
+      );
+
+      await localDataSource.cacheEnterprise(enterpriseModel);
+      await localDataSource.cacheEmail(email);
+      await priceListLocalDataSource.savePriceList(kAuthMockListPriceId);
+      productImagesRepository
+          .prefetchProductImages(enterpriseModel.id.toString());
+
+      return kAuthMockSelectCompanyResponse(email: email);
+    }
+
     final companies = await firestoreUserDataSource.getCompaniesByEmail(email);
 
     final selectedCompany = companies.firstWhere(
@@ -199,14 +244,16 @@ required this.productImagesRepository,
       name: userData['name']?.toString() ?? '',
       password: userData['password']?.toString() ?? '',
       tipo: userData['role']?.toString() ?? '',
-      isActive: userData['is_active'] ?? true, 
-      phoneNumber: userData['phone_number']?.toString() ?? '',    
+      isActive: userData['is_active']?.toString(),
+      phoneNumber: userData['phone_number']?.toString(),
     );
 
     final userModel = UserModel.fromEntity(user);
 
     await localDataSource.cacheUser(userModel);
     await localDataSource.cacheToken(token);
+
+    _syncAuthMockQaSession(user);
 
     // Refuerzo: si el prefetch al elegir empresa no terminó, sigue en background.
     final enterprise = await localDataSource.getCachedEnterprise();
@@ -217,6 +264,24 @@ required this.productImagesRepository,
     return user;
   }
 
+  void _syncAuthMockQaSession(User user) {
+    final wasQaSession = isAuthMockQaSessionActive;
+    if (isAuthMockCashierUser(user)) {
+      activateAuthMockQaSession();
+      // Evita reutilizar catálogo real en cache al entrar como QA.
+      productRepository.clearCache();
+      AppLogger.info('AuthRepository: sesión mock QA activa (catálogo mock)');
+      return;
+    }
+
+    clearAuthMockQaSession();
+    if (wasQaSession) {
+      // Evita quedarse con productos mock al cambiar a otro cajero.
+      productRepository.clearCache();
+      AppLogger.info('AuthRepository: sesión mock QA limpiada');
+    }
+  }
+
   @override
   Future<void> logout() async {
     await googleAuthDataSource.signOut();
@@ -224,10 +289,12 @@ required this.productImagesRepository,
     await localDataSource.clearEnterprise();
     await localDataSource.clearEmail();
     await priceListLocalDataSource.clearPriceList();
-productImagesRepository.clearCache();
+    productImagesRepository.clearCache();
+    productRepository.clearCache();
     await mercadoPagoLocalDataSource.clear();
     await pvsRepository.clearCachedCredentials();
     ApiConfig.resetCompanyId();
+    clearAuthMockQaSession();
   }
 
   @override
@@ -235,6 +302,8 @@ productImagesRepository.clearCache();
     await localDataSource.logout();
     await mercadoPagoLocalDataSource.clear();
     await pvsRepository.clearCachedCredentials();
+    productRepository.clearCache();
+    clearAuthMockQaSession();
   }
 
   @override

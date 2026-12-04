@@ -3,6 +3,7 @@ import 'package:punto_venta_app/core/utils/app_logger.dart';
 import 'package:retrofit/retrofit.dart';
 import 'package:punto_venta_app/core/network/base_url_failover.dart';
 import 'package:punto_venta_app/core/network/error_handler.dart';
+import 'package:punto_venta_app/features/auth/data/mocks/auth_testing_mock.dart';
 import 'package:punto_venta_app/injection_container.dart' as di;
 
 part 'user_api_datasource.g.dart';
@@ -32,6 +33,17 @@ class UserApiDataSourceImpl implements UserApiDataSource {
   @override
   Future<Map<String, dynamic>> authenticateUser(
       String userId, String password) async {
+    final mock = tryReadMockCashierLoginResponse(
+      userId: userId,
+      password: password,
+    );
+    if (mock != null) {
+      AppLogger.info(
+        '[UserApiDataSource] authenticateUser MOCK userId=$userId',
+      );
+      return mock;
+    }
+
     try {
       final encodedPassword = _encode(password);
       return await BaseUrlFailover.runWithFailover(() async {
