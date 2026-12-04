@@ -145,6 +145,7 @@ class _AppSidebarState extends State<AppSidebar> {
                     isDark: isDark,
                     sidebarSurface: sidebarSurface,
                     child: SidebarItem(
+                      isDisabled: true,
                       icon: Icons.person_add_alt_1_outlined,
                       isHighlighted:
                           widget.currentRoute == RoutePaths.userRegistration,
