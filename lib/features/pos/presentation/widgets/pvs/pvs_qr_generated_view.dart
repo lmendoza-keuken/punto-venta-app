@@ -19,6 +19,8 @@ class PvsQrGeneratedView extends StatefulWidget {
     required this.qrId,
     required this.qrImageBase64,
     this.isPending = false,
+    this.isSimulating = false,
+    this.simulationError,
     this.onCancelled,
   });
 
@@ -26,6 +28,8 @@ class PvsQrGeneratedView extends StatefulWidget {
   final String qrId;
   final String qrImageBase64;
   final bool isPending;
+  final bool isSimulating;
+  final String? simulationError;
   final VoidCallback? onCancelled;
 
   @override
@@ -150,10 +154,23 @@ class _PvsQrGeneratedViewState extends State<PvsQrGeneratedView> {
               ),
               const SizedBox(height: 10),
               if (kPvsQrMockEnabled) ...[
+                if (widget.simulationError != null &&
+                    widget.simulationError!.isNotEmpty) ...[
+                  Text(
+                    widget.simulationError!,
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: OutlinedButton(
-                    onPressed: widget.isPending
+                    onPressed: (widget.isPending || widget.isSimulating)
                         ? null
                         : () {
                             context
@@ -168,9 +185,11 @@ class _PvsQrGeneratedViewState extends State<PvsQrGeneratedView> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Simular pago (homo)',
-                      style: TextStyle(
+                    child: Text(
+                      widget.isSimulating
+                          ? 'Simulando...'
+                          : 'Simular pago (homo)',
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),

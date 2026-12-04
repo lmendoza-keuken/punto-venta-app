@@ -7,14 +7,17 @@ import 'package:punto_venta_app/features/auth/data/datasources/auth_local_dataso
 import 'package:punto_venta_app/features/pos/data/datasources/pdv_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/price_list_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/branch_local_datasource.dart';
+import 'package:punto_venta_app/features/pos/data/datasources/qr_order_id_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/vat_category_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/models/vat_category_model.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/fiscal_issuer_data.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/print_job.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/fiscal_issuer_data_repository.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/complete_order_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/get_ticket_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/send_invoice_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/pvs_qr_mock.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/ticket_template_resolver.dart';
 import 'checkout_event.dart';
 import 'checkout_state.dart';
@@ -42,6 +45,7 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
   final TrackComprobanteAndMaybeCheckUpdateUseCase
       trackComprobanteAndMaybeCheckUpdate;
   final SharedPreferences sharedPreferences;
+  final QrOrderIdLocalDataSource qrOrderIdLocalDataSource;
 
   CheckoutBloc({
     required this.authLocalDataSource,
@@ -58,6 +62,7 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
     required this.calculateOrderTaxesUseCase,
     required this.trackComprobanteAndMaybeCheckUpdate,
     required this.sharedPreferences,
+    required this.qrOrderIdLocalDataSource,
   }) : super(const CheckoutInitial()) {
     on<ProcessSale>(_onProcessSale);
     on<ResetCheckout>(_onResetCheckout);
@@ -205,6 +210,12 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
       final caeDueDate = invoiceResponse.caeDueDate;
       final detailedTaxes = invoiceResponse.detailedTaxes;
       final caeQrCode = invoiceResponse.caeQrCode;
+
+      await _persistQrOrderIds(
+        ticketId: ticketId,
+        paymentMethods: event.paymentMethods ??
+            (event.paymentMethod != null ? [event.paymentMethod!] : null),
+      );
 
       ConfirmSaleFlowLog.step(
         'build_final_print_job',
@@ -463,6 +474,37 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
       emit(CheckoutSuccess(printJob: printJob));
     } catch (e) {
       emit(CheckoutError(message: _extractErrorMessage(e)));
+    }
+  }
+
+  /// TEMP MOCK — cache local de order_id solo con kPvsQrMockEnabled.
+  /// En prod el back trae details.order_id en reportes.
+  Future<void> _persistQrOrderIds({
+    required String? ticketId,
+    required List<PaymentMethod>? paymentMethods,
+  }) async {
+    if (!kPvsQrMockEnabled) return;
+    if (ticketId == null || ticketId.isEmpty || paymentMethods == null) return;
+
+    final byPmId = <int, String>{};
+    for (final pm in paymentMethods) {
+      final orderId = pm.details?.orderId;
+      if (orderId == null || orderId.isEmpty) continue;
+      byPmId[pm.id] = orderId;
+    }
+    if (byPmId.isEmpty) return;
+
+    try {
+      await qrOrderIdLocalDataSource.saveAll(
+        ticketId: ticketId,
+        orderIdsByPaymentMethodId: byPmId,
+      );
+      ConfirmSaleFlowLog.step(
+        'persist_qr_order_ids',
+        detail: 'ticketId=$ticketId count=${byPmId.length}',
+      );
+    } catch (_) {
+      // No bloquear la venta si falla el cache local.
     }
   }
 }

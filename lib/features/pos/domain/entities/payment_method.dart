@@ -36,13 +36,17 @@ class PaymentMethodDetails {
   }
 
   factory PaymentMethodDetails.fromJson(Map<String, dynamic> json) {
+    final orderId = json['order_id'] ??
+        json['orderId'] ??
+        json['qr_id'] ??
+        json['qrId'];
     return PaymentMethodDetails(
       accountOwner: json['account_owner'] as String?,
       bankId: json['bank_id'] as String?,
       checkNumber: json['check_number'] as String?,
       transferId: json['transfer_id'] as String?,
       verificationId: json['verification_id'] as String?,
-      orderId: json['order_id'] as String?,
+      orderId: orderId?.toString(),
     );
   }
 

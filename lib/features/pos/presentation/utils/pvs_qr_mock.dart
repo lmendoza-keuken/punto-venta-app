@@ -6,7 +6,7 @@ import 'package:punto_venta_app/features/pos/data/models/mercado_pago/pvs_creden
 // =============================================================================
 
 /// Master switch: credenciales mock + botón simular pago homo.
-const bool kPvsQrMockEnabled = kDebugMode;
+const bool kPvsQrMockEnabled = true;
 
 const String kPvsMockClientId = 'ext-133';
 const String kPvsMockClientSecret = '2b50df0e-16ab-40fa-95ba-5813dc66f980';

@@ -2,6 +2,7 @@ import 'package:punto_venta_app/core/constants/ticket_template_types.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/completed_orders_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/completed_orders_remote_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/branch_local_datasource.dart';
+import 'package:punto_venta_app/features/pos/data/datasources/qr_order_id_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/vat_category_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/client_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/tax_local_datasource.dart';
@@ -18,6 +19,7 @@ import 'package:punto_venta_app/features/pos/domain/repositories/completed_order
 import 'package:punto_venta_app/features/pos/domain/repositories/payment_method_repository.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/tax_repository.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/manage_cart_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/pvs_qr_mock.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/ticket_template_resolver.dart';
 
 class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
@@ -29,6 +31,7 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
   final TaxLocalDataSource taxLocalDataSource;
   final PaymentMethodRepository paymentMethodRepository;
   final TaxRepository taxRepository;
+  final QrOrderIdLocalDataSource qrOrderIdLocalDataSource;
 
   /// Catálogos reutilizados al mapear tickets (evita N calls a /taxes y /payment_methods).
   List<TaxModel>? _mappingTaxes;
@@ -44,6 +47,7 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     required this.taxLocalDataSource,
     required this.paymentMethodRepository,
     required this.taxRepository,
+    required this.qrOrderIdLocalDataSource,
   });
 
   @override
@@ -404,6 +408,15 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     // Calculate total items
     final totalItems = items.fold(0, (sum, item) => sum + item.quantity);
 
+    // TEMP MOCK — enriquecer order_id desde cache local solo en homo.
+    // En prod el back trae details.order_id en GET tickets/.
+    final ticketId = ticket.ticketId;
+    final cachedQrOrderIds = kPvsQrMockEnabled &&
+            ticketId != null &&
+            ticketId.isNotEmpty
+        ? await qrOrderIdLocalDataSource.getForTicket(ticketId)
+        : const <int, String>{};
+
     final paymentMethods = ticket.paymentMethods.map((reqPm) {
       PaymentMethod? matched;
       for (final method in allPaymentMethods) {
@@ -418,17 +431,30 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
             description: 'Método ${reqPm.id}',
             shortDescription: 'MET-${reqPm.id}',
             deleteAt: '',
-);
+          );
+
+      final remoteOrderId = reqPm.details?.orderId;
+      final cachedOrderId = kPvsQrMockEnabled && reqPm.id != null
+          ? cachedQrOrderIds[reqPm.id!]
+          : null;
+      final resolvedOrderId =
+          (remoteOrderId != null && remoteOrderId.isNotEmpty)
+              ? remoteOrderId
+              : cachedOrderId;
+
+      final hasDetails = reqPm.details != null ||
+          (resolvedOrderId != null && resolvedOrderId.isNotEmpty);
+
       return base.copyWith(
         amount: reqPm.amount,
-        details: reqPm.details != null
+        details: hasDetails
             ? PaymentMethodDetails(
-                accountOwner: reqPm.details!.accountOwner,
-                bankId: reqPm.details!.bankId,
-                checkNumber: reqPm.details!.checkNumber,
-                transferId: reqPm.details!.transferId,
-                verificationId: reqPm.details!.verificationId,
-                orderId: reqPm.details!.orderId,
+                accountOwner: reqPm.details?.accountOwner,
+                bankId: reqPm.details?.bankId,
+                checkNumber: reqPm.details?.checkNumber,
+                transferId: reqPm.details?.transferId,
+                verificationId: reqPm.details?.verificationId,
+                orderId: resolvedOrderId,
               )
             : null,
       );

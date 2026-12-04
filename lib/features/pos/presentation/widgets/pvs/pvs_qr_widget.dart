@@ -100,7 +100,9 @@ class PvsQrWidget extends StatelessWidget {
           if (current is PvsQrGenerated && previous is PvsQrGenerated) {
             return current.qrId != previous.qrId ||
                 current.qrRaw != previous.qrRaw ||
-                current.qrImageBase64 != previous.qrImageBase64;
+                current.qrImageBase64 != previous.qrImageBase64 ||
+                current.isSimulating != previous.isSimulating ||
+                current.simulationError != previous.simulationError;
           }
           if (current is PvsQrPaymentPending &&
               previous is PvsQrPaymentPending) {
@@ -131,6 +133,10 @@ class PvsQrWidget extends StatelessWidget {
                 ? state.qrImageBase64
                 : (state as PvsQrPaymentPending).qrImageBase64;
             final isPending = state is PvsQrPaymentPending;
+            final isSimulating =
+                state is PvsQrGenerated ? state.isSimulating : false;
+            final simulationError =
+                state is PvsQrGenerated ? state.simulationError : null;
 
             if (qrImage == null || qrImage.isEmpty) {
               return PvsPaymentStatusView(
@@ -151,6 +157,8 @@ class PvsQrWidget extends StatelessWidget {
               qrId: qrId,
               qrImageBase64: qrImage,
               isPending: isPending,
+              isSimulating: isSimulating,
+              simulationError: simulationError,
               onCancelled: onCancelled,
             );
           }

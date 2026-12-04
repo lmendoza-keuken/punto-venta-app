@@ -21,13 +21,17 @@ class PaymentDetails {
     if (json == null || json.isEmpty) {
       return PaymentDetails.empty();
     }
+    final orderId = json['order_id'] ??
+        json['orderId'] ??
+        json['qr_id'] ??
+        json['qrId'];
     return PaymentDetails(
       transferId: json['transfer_id']?.toString(),
       bankId: json['bank_id']?.toString(),
       checkNumber: json['check_number']?.toString(),
       accountOwner: json['account_owner']?.toString(),
       verificationId: json['verification_id']?.toString(),
-      orderId: json['order_id']?.toString(),
+      orderId: orderId?.toString(),
     );
   }
 

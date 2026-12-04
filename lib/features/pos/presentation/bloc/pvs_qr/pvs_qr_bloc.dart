@@ -129,31 +129,50 @@ class PvsQrBloc extends Bloc<PvsQrEvent, PvsQrState> {
 
     final qrRaw = _qrRaw;
     final qrId = _lastQrId;
+    final qrImage = _qrImageBase64;
     if (qrRaw == null || qrRaw.isEmpty) {
       emit(const PvsQrError(
         message: 'No hay qrRaw para simular el pago',
       ));
       return;
     }
+    if (qrId == null || qrId.isEmpty || qrImage == null || qrImage.isEmpty) {
+      emit(const PvsQrError(
+        message: 'No hay QR generado para simular el pago',
+      ));
+      return;
+    }
 
     _simulatingPayment = true;
-    try {
-      final current = state;
-      if (current is PvsQrGenerated) {
-        emit(PvsQrPaymentPending(
-          qrId: current.qrId,
-          qrRaw: current.qrRaw,
-          qrImageBase64: current.qrImageBase64,
-          secondsRemaining: current.secondsRemaining,
-        ));
-      }
+    // No pasar a Pending todavía: Pending deshabilita el botón para siempre.
+    // Solo marcar isSimulating mientras corre el homo.
+    emit(PvsQrGenerated(
+      qrId: qrId,
+      qrRaw: qrRaw,
+      qrImageBase64: qrImage,
+      secondsRemaining: _secondsRemaining(),
+      isSimulating: true,
+    ));
 
+    try {
       await pvsRepository.simulateHomoPayment(qrRaw: qrRaw);
-      if (qrId != null && qrId.isNotEmpty) {
-        add(CheckPvsStatus(qrId: qrId));
-      }
-    } catch (_) {
-      // Mantener el QR visible; el error queda en el LogInterceptor de Dio.
+
+      emit(PvsQrPaymentPending(
+        qrId: qrId,
+        qrRaw: qrRaw,
+        qrImageBase64: qrImage,
+        secondsRemaining: _secondsRemaining(),
+      ));
+      add(CheckPvsStatus(qrId: qrId));
+    } catch (e) {
+      // Restaurar QR + rehabilitar botón; mostrar el error de homo.
+      emit(PvsQrGenerated(
+        qrId: qrId,
+        qrRaw: qrRaw,
+        qrImageBase64: qrImage,
+        secondsRemaining: _secondsRemaining(),
+        simulationError: _cleanError(e),
+      ));
     } finally {
       _simulatingPayment = false;
     }
@@ -188,13 +207,27 @@ class PvsQrBloc extends Bloc<PvsQrEvent, PvsQrState> {
             ),
           ));
           break;
-        case 6: // Processing
-          emit(PvsQrPaymentPending(
-            qrId: event.qrId,
-            qrRaw: _qrRaw,
-            qrImageBase64: _qrImageBase64,
-            secondsRemaining: secondsRemaining,
-          ));
+        case 6: // Processing = QR activo aún no aprobado (guía homo).
+          // No promover a Pending: eso deshabilitaba "Simular pago".
+          // Pending solo después de simulateHomoPayment exitoso.
+          final current = state;
+          if (current is PvsQrPaymentPending) {
+            emit(PvsQrPaymentPending(
+              qrId: event.qrId,
+              qrRaw: _qrRaw,
+              qrImageBase64: _qrImageBase64,
+              secondsRemaining: secondsRemaining,
+            ));
+          } else if (current is PvsQrGenerated) {
+            emit(PvsQrGenerated(
+              qrId: current.qrId,
+              qrRaw: current.qrRaw,
+              qrImageBase64: current.qrImageBase64,
+              secondsRemaining: secondsRemaining,
+              isSimulating: current.isSimulating,
+              simulationError: current.simulationError,
+            ));
+          }
           break;
         case 3: // Rejected
           _stopTimers();
@@ -272,6 +305,8 @@ class PvsQrBloc extends Bloc<PvsQrEvent, PvsQrState> {
         qrRaw: current.qrRaw,
         qrImageBase64: current.qrImageBase64,
         secondsRemaining: remaining,
+        isSimulating: current.isSimulating,
+        simulationError: current.simulationError,
       ));
     } else if (current is PvsQrPaymentPending) {
       emit(PvsQrPaymentPending(

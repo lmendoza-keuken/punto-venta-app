@@ -41,6 +41,7 @@ import 'package:punto_venta_app/features/pos/data/datasources/client_local_datas
 import 'package:punto_venta_app/features/pos/data/datasources/client_remote_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/mercado_pago_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/mercado_pago_remote_datasource.dart';
+import 'package:punto_venta_app/features/pos/data/datasources/qr_order_id_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/repositories/mercado_pago_repository_impl.dart';
 import 'package:punto_venta_app/features/pos/data/repositories/pvs_repository_impl.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/mercado_pago_repository.dart';
@@ -271,6 +272,9 @@ productImagesRepository: sl(),
   sl.registerLazySingleton<MercadoPagoLocalDataSource>(
     () => MercadoPagoLocalDataSourceImpl(sharedPreferences: sl()),
   );
+  sl.registerLazySingleton<QrOrderIdLocalDataSource>(
+    () => QrOrderIdLocalDataSourceImpl(sharedPreferences: sl()),
+  );
   sl.registerLazySingleton(() => MercadoPagoService());
   sl.registerLazySingleton<MercadoPagoRemoteDataSource>(
     () => MercadoPagoRemoteDataSourceImpl(
@@ -419,6 +423,7 @@ productImagesRepository: sl(),
         calculateOrderTaxesUseCase: sl(),
         trackComprobanteAndMaybeCheckUpdate: sl(),
         sharedPreferences: sl(),
+        qrOrderIdLocalDataSource: sl(),
       ));
 
   sl.registerLazySingleton(() => CalculateOrderTaxesUseCase(
@@ -527,6 +532,7 @@ productImagesRepository: sl(),
       taxLocalDataSource: sl(),
       paymentMethodRepository: sl(),
       taxRepository: sl(),
+      qrOrderIdLocalDataSource: sl(),
     ),
   );
   sl.registerLazySingleton<ClientRepository>(

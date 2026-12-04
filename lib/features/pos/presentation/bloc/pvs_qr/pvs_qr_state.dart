@@ -40,16 +40,27 @@ class PvsQrGenerated extends PvsQrState {
   final String? qrRaw;
   final String? qrImageBase64;
   final int secondsRemaining;
+  final bool isSimulating;
+  final String? simulationError;
 
   const PvsQrGenerated({
     required this.qrId,
     required this.secondsRemaining,
     this.qrRaw,
     this.qrImageBase64,
+    this.isSimulating = false,
+    this.simulationError,
   });
 
   @override
-  List<Object?> get props => [qrId, qrRaw, qrImageBase64, secondsRemaining];
+  List<Object?> get props => [
+        qrId,
+        qrRaw,
+        qrImageBase64,
+        secondsRemaining,
+        isSimulating,
+        simulationError,
+      ];
 }
 
 class PvsQrPaymentPending extends PvsQrState {

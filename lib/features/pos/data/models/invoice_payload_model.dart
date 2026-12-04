@@ -84,17 +84,15 @@ class InvoicePayload {
       };
 
   factory InvoicePayload.fromJson(Map<String, dynamic> json) {
-    final total = (json['total'] as num).toDouble();
-    final paymentMethodsList = json['paymentMethods'] as List? ?? [];
-
     return InvoicePayload(
       ticketId: json['ticketId']?.toString(),
       timestamp: json['timestamp'] as String,
       cashier: json['cashier'] as int?,
       client: json['client'] as Map<String, dynamic>?,
-      paymentMethods: (json['paymentMethods'] as List)
-          .map((pm) =>
-              PaymentMethodRequestModel.fromJson(pm as Map<String, dynamic>))
+      paymentMethods: (json['paymentMethods'] as List? ?? const [])
+          .map((pm) => PaymentMethodRequestModel.fromJson(
+                _normalizePaymentMethodJson(pm),
+              ))
           .toList(),
       total: (json['total'] as num).toDouble(),
       totalTax: (json['totalTax'] as List)
@@ -114,6 +112,24 @@ class InvoicePayload {
       caeDueDate: json['cae_due_date']?.toString(),
       caeQrCode: json['cae_qr_code']?.toString(),
     );
+  }
+
+  /// Normaliza aliases de order_id que a veces manda el back (orderId/qr_id).
+  static Map<String, dynamic> _normalizePaymentMethodJson(dynamic pm) {
+    final map = Map<String, dynamic>.from(pm as Map);
+    final detailsRaw = map['details'];
+    if (detailsRaw is! Map) return map;
+
+    final details = Map<String, dynamic>.from(detailsRaw);
+    final orderId = details['order_id'] ??
+        details['orderId'] ??
+        details['qr_id'] ??
+        details['qrId'];
+    if (orderId != null && orderId.toString().isNotEmpty) {
+      details['order_id'] = orderId.toString();
+    }
+    map['details'] = details;
+    return map;
   }
 
   // Método de fábrica para crear un InvoicePayload a partir de un PrintJob y una lista de TaxModel
