@@ -31,7 +31,7 @@ Otros breakpoints locales:
 ## Android POS (incl. Telpo PTA0130)
 
 - Orientación: todas permitidas en Android/iOS (`main.dart`).
-- **Auto-update Play Store:** Remote Config `APP_UPDATE_DATA` key `punto_venta` (force via `minVersionCode` + deep link) + `in_app_update` flexible; banner INSTALAR en shell. Check en splash, al entrar al shell y al resume. Windows updater no corre en Android.
+- **Auto-update Play Store:** Remote Config `APP_UPDATE_DATA` key `pos` (force via `minVersionCode` + deep link) + `in_app_update` flexible; banner INSTALAR en shell. Check en splash, al entrar al shell y al resume. Windows updater no corre en Android.
 - **Impresora térmica integrada:** MethodChannel `ar.com.keuken.punto_venta_app/thermal_printer` (`pta_thermal_printer.dart`, `printer_builtin_datasource.dart`) + impresión TCP socket.
 - **Customer display (dos backends):**
   1. SPI sub-screen PTA0130 — MethodChannel `ar.com.keuken.punto_venta_app/subscreen` (`pta_sub_screen.dart`, captura PNG offscreen).

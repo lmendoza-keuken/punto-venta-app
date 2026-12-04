@@ -10,7 +10,7 @@ class RemoteConfigService {
 
   final FirebaseRemoteConfig _remoteConfig;
 
-  static const String appUpdateKey = 'punto_venta';
+  static const String appUpdateKey = 'pos';
 
   Future<void> fetchConfig() async {
     try {

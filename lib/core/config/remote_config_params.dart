@@ -2,6 +2,6 @@
 class RemoteConfigParams {
   RemoteConfigParams._();
 
-  /// JSON con políticas de update por app (p. ej. `punto_venta`).
+  /// JSON con políticas de update por app (p. ej. `pos`).
   static const String appUpdateData = 'APP_UPDATE_DATA';
 }

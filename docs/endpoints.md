@@ -160,7 +160,7 @@ Base: `https://api01.pvssa.com.ar`
 - SDK `cloud_firestore` en plataformas no Windows.
 - En **Windows**: REST (`firestore.googleapis.com`) + Identity Toolkit (workarounds C++ SDK). Ver datasources de auth y `app_update`.
 - Update check Windows: colección/doc `appVersionsInfo/punto_venta` (ver feature `app_update`).
-- Update check Android: Remote Config param `APP_UPDATE_DATA` → key `punto_venta` (`minVersionCode` / `enterprises[]` / `updateUrl`) + Play In-App Update.
+- Update check Android: Remote Config param `APP_UPDATE_DATA` → key `pos` (`minVersionCode` / `enterprises[]` / `updateUrl`) + Play In-App Update.
 
 ## Mantener este archivo
 

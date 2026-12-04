@@ -10,7 +10,7 @@
 | `pvs_registration` | Alta usuario PVS (razón social, fotos, ingresos brutos, CUIT); sube a Storage y crea doc en `pointOfSale/{enterpriseId}/pvsUserRegistrations`; entrada por sidebar |
 | `stock` | Stock y movimientos locales (SQLite) |
 | `customer_display` | Pantalla cliente sincronizada con carrito/QR/ads |
-| `app_update` | Windows: Firestore + download/verify/launch installer. Android: Remote Config (`APP_UPDATE_DATA` / `punto_venta`) + InAppUpdate flexible + banner INSTALAR |
+| `app_update` | Windows: Firestore + download/verify/launch installer. Android: Remote Config (`APP_UPDATE_DATA` / `pos`) + InAppUpdate flexible + banner INSTALAR |
 
 ## Routes (`go_router`)
 
