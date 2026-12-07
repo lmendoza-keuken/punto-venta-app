@@ -47,6 +47,7 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
   static const int _maxStorefrontPhotos = 3;
 
   final _commerceFormKey = GlobalKey<FormState>();
+  final _documentsFormKey = GlobalKey<FormState>();
   final _ocr = di.sl<PvsDocumentOcrValidator>();
   final _locationService = di.sl<PvsLocationService>();
 
@@ -55,6 +56,8 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
   final _phoneController = TextEditingController();
   final _addressController = TextEditingController();
   final _contactNameController = TextEditingController();
+  final _cuitNumberController = TextEditingController();
+  final _iibbNumberController = TextEditingController();
 
   PvsAccountType? _accountType;
   PickedLocalFile? _dniFront;
@@ -73,8 +76,6 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
   bool _locating = false;
 
   String? _preloadedBusinessName;
-  String? _preloadedCuit;
-  String? _preloadedIibb;
 
   int _currentStep = 0;
   bool _preloadApplied = false;
@@ -104,6 +105,8 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     _phoneController.dispose();
     _addressController.dispose();
     _contactNameController.dispose();
+    _cuitNumberController.dispose();
+    _iibbNumberController.dispose();
     super.dispose();
   }
 
@@ -131,20 +134,27 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     _fantasyNameController.clear();
     _phoneController.clear();
     _contactNameController.clear();
-    // email/address se rellenan en _applyPreload
+    _cuitNumberController.clear();
+    _iibbNumberController.clear();
+    // email/address/cuit/iibb se rellenan en _applyPreload
   }
 
   void _applyPreload(PvsRegistrationReady state) {
     if (_preloadApplied) return;
     _preloadApplied = true;
     _preloadedBusinessName = state.businessName;
-    _preloadedCuit = state.cuitNumber;
-    _preloadedIibb = state.ingresosBrutosNumber;
     if (state.email != null && state.email!.isNotEmpty) {
       _emailController.text = state.email!;
     }
     if (state.address != null && state.address!.isNotEmpty) {
       _addressController.text = state.address!;
+    }
+    if (state.cuitNumber != null && state.cuitNumber!.isNotEmpty) {
+      _cuitNumberController.text = state.cuitNumber!;
+    }
+    if (state.ingresosBrutosNumber != null &&
+        state.ingresosBrutosNumber!.isNotEmpty) {
+      _iibbNumberController.text = state.ingresosBrutosNumber!;
     }
   }
 
@@ -415,12 +425,18 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
       case 3:
         switch (_accountType!) {
           case PvsAccountType.monotributista:
+            if (!(_documentsFormKey.currentState?.validate() ?? false)) {
+              return false;
+            }
             if (_cuitCertificate?.path == null) {
               _showRequiredSnack('Adjuntá la constancia de CUIT');
               return false;
             }
             return true;
           case PvsAccountType.responsableInscripto:
+            if (!(_documentsFormKey.currentState?.validate() ?? false)) {
+              return false;
+            }
             if (_iibbCertificate?.path == null) {
               _showRequiredSnack('Adjuntá la constancia de Ingresos Brutos');
               return false;
@@ -503,8 +519,12 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
               latitude: _latitude,
               longitude: _longitude,
               businessName: _preloadedBusinessName,
-              cuitNumber: _preloadedCuit,
-              ingresosBrutosNumber: _preloadedIibb,
+              cuitNumber: type.requiresCuitCertificate
+                  ? _cuitNumberController.text.trim()
+                  : null,
+              ingresosBrutosNumber: type.requiresIibbCertificate
+                  ? _iibbNumberController.text.trim()
+                  : null,
               storefrontPhotoPaths: storefrontPaths,
               dniFrontPath: type.requiresSingleDni ? _dniFront?.path : null,
               dniBackPath: type.requiresSingleDni ? _dniBack?.path : null,
@@ -583,9 +603,12 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
         );
       case 3:
         return DocumentsStep(
+          formKey: _documentsFormKey,
           accountType: _accountType!,
           enabled: enabled,
           validating: _validatingOcr,
+          cuitNumberController: _cuitNumberController,
+          iibbNumberController: _iibbNumberController,
           cuitCertificate: _cuitCertificate,
           iibbCertificate: _iibbCertificate,
           estatuto: _estatuto,

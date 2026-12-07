@@ -67,7 +67,7 @@ class RegistrationStatusView extends StatelessWidget {
           if (i > 0) const SizedBox(height: AppDimensions.paddingM),
           _RegistrationCard(
             registration: registrations[i],
-            indexLabel: count > 1 ? '#${i + 1}' : null,
+            indexLabel: count > 1 ? '#${count - i}' : null,
             showDebugClear: showDebugClear,
             clearing: clearing,
             onDebugClear: onDebugClear == null
