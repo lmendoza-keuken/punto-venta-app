@@ -823,10 +823,20 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                    'Fecha: ${DateFormat('dd/MM/yyyy').format(widget.ticket.completedAt)}'),
-                Text(
-                    'Hora: ${DateFormat('HH:mm:ss').format(widget.ticket.completedAt)}'),
+                Flexible(
+                  child: Text(
+                    'Fecha: ${DateFormat('dd/MM/yyyy').format(widget.ticket.completedAt)}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    'Hora: ${DateFormat('HH:mm:ss').format(widget.ticket.completedAt)}',
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                  ),
+                ),
               ],
             ),
             Text('Cajero: ${widget.ticket.cashierName}'),

@@ -30,6 +30,7 @@ import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/r
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_status_view.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/registration_step_indicator.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/storefront_step.dart';
+import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/submission_progress_dialog.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/widgets/submission_sent_dialog.dart';
 import 'package:punto_venta_app/injection_container.dart' as di;
 
@@ -78,6 +79,7 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
   int _currentStep = 0;
   bool _preloadApplied = false;
   bool _validatingOcr = false;
+  bool _uploadDialogVisible = false;
 
   static const _stepTitles = [
     'Tipo de cuenta',
@@ -646,15 +648,48 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
     return BlocConsumer<PvsRegistrationBloc, PvsRegistrationState>(
       listenWhen: (previous, current) {
         if (current is PvsRegistrationSubmitSuccess) return true;
+        if (current is PvsRegistrationAlreadySubmitted &&
+            previous is PvsRegistrationSubmitSuccess) {
+          return true;
+        }
         if (current is PvsRegistrationReady) {
+          final wasSubmitting =
+              previous is PvsRegistrationReady && previous.isSubmitting;
+          final nowSubmitting = current.isSubmitting;
           return previous is! PvsRegistrationReady ||
-              current.submitError != previous.submitError;
+              current.submitError != previous.submitError ||
+              wasSubmitting != nowSubmitting;
+        }
+        if (previous is PvsRegistrationReady && previous.isSubmitting) {
+          return true;
         }
         return false;
       },
       listener: (context, state) async {
         if (state is PvsRegistrationReady) {
           _applyPreload(state);
+          if (state.isSubmitting && !_uploadDialogVisible) {
+            _uploadDialogVisible = true;
+            // ignore: unawaited_futures
+            showDialog<void>(
+              context: context,
+              barrierDismissible: false,
+              builder: (dialogContext) {
+                return BlocBuilder<PvsRegistrationBloc, PvsRegistrationState>(
+                  builder: (context, s) {
+                    final progress = s is PvsRegistrationReady
+                        ? s.uploadProgress
+                        : 1.0;
+                    return SubmissionProgressDialog(progress: progress);
+                  },
+                );
+              },
+            ).whenComplete(() {
+              _uploadDialogVisible = false;
+            });
+          } else if (!state.isSubmitting && _uploadDialogVisible) {
+            Navigator.of(context, rootNavigator: true).pop();
+          }
           final error = state.submitError;
           if (error != null) {
             _showRequiredSnack(error);
@@ -663,13 +698,25 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
                 .add(const ClearPvsRegistrationSubmitError());
           }
         } else if (state is PvsRegistrationSubmitSuccess) {
+          if (_uploadDialogVisible && context.mounted) {
+            Navigator.of(context, rootNavigator: true).pop();
+          }
           await showSubmissionSentDialog(context);
           if (!context.mounted) return;
           context.go(RoutePaths.pos);
         }
       },
-      buildWhen: (previous, current) =>
-          current is! PvsRegistrationSubmitSuccess,
+      buildWhen: (previous, current) {
+        if (current is PvsRegistrationSubmitSuccess) return false;
+        // Evitar rebuild del form en cada tick de progreso.
+        if (previous is PvsRegistrationReady &&
+            current is PvsRegistrationReady &&
+            previous.isSubmitting &&
+            current.isSubmitting) {
+          return false;
+        }
+        return true;
+      },
       builder: (context, state) {
         final isPreloading = state is PvsRegistrationInitial ||
             state is PvsRegistrationPreloading;
@@ -713,6 +760,14 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
                                             alreadySubmitted.registration,
                                         onGoHome: () =>
                                             context.go(RoutePaths.pos),
+                                        onStartNew: () {
+                                          _resetWizardLocalState();
+                                          context
+                                              .read<PvsRegistrationBloc>()
+                                              .add(
+                                                const StartNewPvsRegistrationRequested(),
+                                              );
+                                        },
                                         onDebugClear: () {
                                           _resetWizardLocalState();
                                           context
@@ -788,6 +843,33 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
                                             onBack: _goToPreviousStep,
                                             onNext: _goToNextStep,
                                           ),
+                                          if (ready?.canCancelNewRegistration ==
+                                              true) ...[
+                                            const SizedBox(
+                                              height: AppDimensions.paddingS,
+                                            ),
+                                            SizedBox(
+                                              height: 50,
+                                              width: double.infinity,
+                                              child: TextButton(
+                                                onPressed: submitting ||
+                                                        _validatingOcr
+                                                    ? null
+                                                    : () {
+                                                        _resetWizardLocalState();
+                                                        context
+                                                            .read<
+                                                                PvsRegistrationBloc>()
+                                                            .add(
+                                                              const CancelNewPvsRegistrationRequested(),
+                                                            );
+                                                      },
+                                                child: const Text(
+                                                  'Cancelar nueva solicitud',
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                         ],
                                       ),
                               ),

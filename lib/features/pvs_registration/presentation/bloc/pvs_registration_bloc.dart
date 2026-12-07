@@ -26,6 +26,8 @@ class PvsRegistrationBloc
     on<PreloadPvsRegistrationFiscalDataRequested>(_onPreload);
     on<SubmitPvsRegistrationRequested>(_onSubmit);
     on<ClearPvsRegistrationSubmitError>(_onClearSubmitError);
+    on<StartNewPvsRegistrationRequested>(_onStartNew);
+    on<CancelNewPvsRegistrationRequested>(_onCancelNew);
     on<DebugClearPvsRegistrationRequested>(_onDebugClear);
   }
 
@@ -69,10 +71,24 @@ class PvsRegistrationBloc
     final current = state;
     if (current is! PvsRegistrationReady) return;
 
-    emit(current.copyWith(isSubmitting: true, clearSubmitError: true));
+    emit(
+      current.copyWith(
+        isSubmitting: true,
+        uploadProgress: 0,
+        clearSubmitError: true,
+      ),
+    );
 
     try {
-      final registrationId = await submitPvsRegistrationUsecase(event.draft);
+      final registrationId = await submitPvsRegistrationUsecase(
+        event.draft,
+        onProgress: (progress) {
+          if (emit.isDone) return;
+          final latest = state;
+          if (latest is! PvsRegistrationReady || !latest.isSubmitting) return;
+          emit(latest.copyWith(uploadProgress: progress));
+        },
+      );
       final draft = event.draft;
 
       // Dispara el dialog; luego queda en "ya enviada" (no volver a Ready).
@@ -93,6 +109,7 @@ class PvsRegistrationBloc
       emit(
         current.copyWith(
           isSubmitting: false,
+          uploadProgress: 0,
           submitError: 'No se pudo enviar la solicitud. Intentá de nuevo.',
         ),
       );
@@ -106,6 +123,40 @@ class PvsRegistrationBloc
     final current = state;
     if (current is! PvsRegistrationReady) return;
     emit(current.copyWith(clearSubmitError: true));
+  }
+
+  Future<void> _onStartNew(
+    StartNewPvsRegistrationRequested event,
+    Emitter<PvsRegistrationState> emit,
+  ) async {
+    final previous = state is PvsRegistrationAlreadySubmitted
+        ? (state as PvsRegistrationAlreadySubmitted).registration
+        : null;
+
+    emit(const PvsRegistrationPreloading());
+    final preload = await preloadPvsRegistrationFiscalDataUsecase();
+    emit(
+      PvsRegistrationReady(
+        businessName: preload.businessName,
+        ingresosBrutosNumber: preload.ingresosBrutosNumber,
+        cuitNumber: preload.cuitNumber,
+        email: preload.email,
+        address: preload.address,
+        preloadNotice: preload.notice,
+        previousRegistration: previous,
+      ),
+    );
+  }
+
+  void _onCancelNew(
+    CancelNewPvsRegistrationRequested event,
+    Emitter<PvsRegistrationState> emit,
+  ) {
+    final current = state;
+    if (current is! PvsRegistrationReady) return;
+    final previous = current.previousRegistration;
+    if (previous == null) return;
+    emit(PvsRegistrationAlreadySubmitted(previous));
   }
 
   Future<void> _onDebugClear(

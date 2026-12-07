@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:firebase_storage/firebase_storage.dart';
@@ -8,6 +9,7 @@ abstract class PvsRegistrationStorageDataSource {
     required String storagePath,
     required String localPath,
     required String contentType,
+    void Function(double progress)? onProgress,
   });
 
   /// Borra todos los archivos bajo [folderPath] (y subcarpetas).
@@ -26,6 +28,7 @@ class PvsRegistrationStorageDataSourceImpl
     required String storagePath,
     required String localPath,
     required String contentType,
+    void Function(double progress)? onProgress,
   }) async {
     final file = File(localPath);
     if (!await file.exists()) {
@@ -33,10 +36,27 @@ class PvsRegistrationStorageDataSourceImpl
     }
 
     final ref = _storage.ref().child(storagePath);
-    await ref.putFile(
+    final task = ref.putFile(
       file,
       SettableMetadata(contentType: contentType),
     );
+
+    StreamSubscription<TaskSnapshot>? sub;
+    if (onProgress != null) {
+      sub = task.snapshotEvents.listen((snap) {
+        final total = snap.totalBytes;
+        if (total <= 0) return;
+        onProgress((snap.bytesTransferred / total).clamp(0.0, 1.0));
+      });
+    }
+
+    try {
+      await task;
+      onProgress?.call(1);
+    } finally {
+      await sub?.cancel();
+    }
+
     return ref.getDownloadURL();
   }
 

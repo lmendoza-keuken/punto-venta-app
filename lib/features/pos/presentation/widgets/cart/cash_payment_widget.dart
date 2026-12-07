@@ -53,7 +53,7 @@ class _CashPaymentWidgetState extends State<CashPaymentWidget> {
     if (enteredAmount != null) {
       final calculated =
           double.parse((enteredAmount - widget.totalAmount).toStringAsFixed(2));
-      changeValue = calculated >= 0 ? calculated : 0.0;
+      changeValue = calculated > 0 ? calculated : 0.0;
     }
 
     setState(() {

@@ -6,7 +6,10 @@ class SubmitPvsRegistrationUsecase {
 
   SubmitPvsRegistrationUsecase(this.repository);
 
-  Future<String> call(PvsRegistrationDraft draft) {
-    return repository.submitRegistration(draft);
+  Future<String> call(
+    PvsRegistrationDraft draft, {
+    void Function(double progress)? onProgress,
+  }) {
+    return repository.submitRegistration(draft, onProgress: onProgress);
   }
 }

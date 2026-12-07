@@ -37,108 +37,31 @@ class _HistoryViewState extends State<HistoryView> {
       children: [
         // Filter chips
         Container(
+          width: double.infinity,
           padding: const EdgeInsets.symmetric(
             horizontal: AppDimensions.paddingM,
             vertical: AppDimensions.paddingS,
           ),
-          child: Row(
-            children: [
-              FilterChip(
-                label: Text(
-                  'Todos',
-                  style: TextStyle(
-                    color: widget.ticketFilter == 'all'
-                        ? Colors.white
-                        : AppColors.textPrimary,
-                  ),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildFilterChip(
+                  label: 'Todos',
+                  value: 'all',
                 ),
-                selected: widget.ticketFilter == 'all',
-                onSelected: (selected) {
-                  if (selected) {
-                    widget.onFilterChanged('all');
-                  }
-                },
-                color: WidgetStateProperty.resolveWith((states) {
-                  if (states.contains(WidgetState.selected)) {
-                    return AppColors.primary;
-                  }
-                  return AppColors.surface;
-                }),
-                checkmarkColor: Colors.white,
-                side: BorderSide(
-                  color: widget.ticketFilter == 'all'
-                      ? AppColors.primary
-                      : Colors.grey.shade300,
+                const SizedBox(width: AppDimensions.paddingS),
+                _buildFilterChip(
+                  label: 'Facturas',
+                  value: 'invoices',
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                const SizedBox(width: AppDimensions.paddingS),
+                _buildFilterChip(
+                  label: 'Notas de Crédito',
+                  value: 'credit_notes',
                 ),
-              ),
-              const SizedBox(width: AppDimensions.paddingS),
-              FilterChip(
-                label: Text(
-                  'Facturas',
-                  style: TextStyle(
-                    color: widget.ticketFilter == 'invoices'
-                        ? Colors.white
-                        : AppColors.textPrimary,
-                  ),
-                ),
-                selected: widget.ticketFilter == 'invoices',
-                onSelected: (selected) {
-                  if (selected) {
-                    widget.onFilterChanged('invoices');
-                  }
-                },
-                color: WidgetStateProperty.resolveWith((states) {
-                  if (states.contains(WidgetState.selected)) {
-                    return AppColors.primary;
-                  }
-                  return AppColors.surface;
-                }),
-                checkmarkColor: Colors.white,
-                side: BorderSide(
-                  color: widget.ticketFilter == 'invoices'
-                      ? AppColors.primary
-                      : Colors.grey.shade300,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              const SizedBox(width: AppDimensions.paddingS),
-              FilterChip(
-                label: Text(
-                  'Notas de Crédito',
-                  style: TextStyle(
-                    color: widget.ticketFilter == 'credit_notes'
-                        ? Colors.white
-                        : AppColors.textPrimary,
-                  ),
-                ),
-                selected: widget.ticketFilter == 'credit_notes',
-                onSelected: (selected) {
-                  if (selected) {
-                    widget.onFilterChanged('credit_notes');
-                  }
-                },
-                color: WidgetStateProperty.resolveWith((states) {
-                  if (states.contains(WidgetState.selected)) {
-                    return AppColors.primary;
-                  }
-                  return AppColors.surface;
-                }),
-                checkmarkColor: Colors.white,
-                side: BorderSide(
-                  color: widget.ticketFilter == 'credit_notes'
-                      ? AppColors.primary
-                      : Colors.grey.shade300,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
 
@@ -374,6 +297,43 @@ class _HistoryViewState extends State<HistoryView> {
       builder: (context) => BlocProvider.value(
         value: reportsBloc,
         child: TicketPreviewDialog(ticket: ticket),
+      ),
+    );
+  }
+
+  Widget _buildFilterChip({
+    required String label,
+    required String value,
+  }) {
+    final isSelected = widget.ticketFilter == value;
+
+    return FilterChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          color: isSelected ? Colors.white : AppColors.textPrimary,
+        ),
+      ),
+      selected: isSelected,
+      showCheckmark: false,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      onSelected: (selected) {
+        if (selected) {
+          widget.onFilterChanged(value);
+        }
+      },
+      color: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.selected)) {
+          return AppColors.primary;
+        }
+        return AppColors.surface;
+      }),
+      side: BorderSide(
+        color: isSelected ? AppColors.primary : Colors.grey.shade300,
+      ),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
       ),
     );
   }

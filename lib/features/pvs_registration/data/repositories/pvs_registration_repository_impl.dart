@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:punto_venta_app/features/auth/data/datasources/auth_local_datasources.dart';
 import 'package:punto_venta_app/features/pvs_registration/data/datasources/pvs_registration_firestore_datasource.dart';
 import 'package:punto_venta_app/features/pvs_registration/data/datasources/pvs_registration_storage_datasource.dart';
@@ -47,7 +49,10 @@ class PvsRegistrationRepositoryImpl implements PvsRegistrationRepository {
   }
 
   @override
-  Future<String> submitRegistration(PvsRegistrationDraft draft) async {
+  Future<String> submitRegistration(
+    PvsRegistrationDraft draft, {
+    void Function(double progress)? onProgress,
+  }) async {
     final enterprise = await authLocalDataSource.getCachedEnterprise();
     if (enterprise == null) {
       throw Exception('No hay empresa en sesión para enviar el alta PVS');
@@ -62,15 +67,6 @@ class PvsRegistrationRepositoryImpl implements PvsRegistrationRepository {
     final registrationId = firestoreDataSource.newRegistrationId(enterpriseId);
     final basePath = '$enterpriseId/pvs_account_registrations/$registrationId';
 
-    Future<String> upload(String storageName, String localPath) {
-      return storageDataSource.uploadFile(
-        storagePath: '$basePath/$storageName',
-        localPath: localPath,
-        contentType:
-            PvsRegistrationStorageDataSourceImpl.contentTypeForPath(localPath),
-      );
-    }
-
     String fileName(String prefix, String localPath, {String fallback = 'bin'}) {
       final ext = PvsRegistrationStorageDataSourceImpl.fileExtension(
         localPath,
@@ -79,43 +75,163 @@ class PvsRegistrationRepositoryImpl implements PvsRegistrationRepository {
       return '$prefix.$ext';
     }
 
-    final storefrontUrls = <String>[];
+    final uploadJobs = <({String storageName, String localPath})>[];
+
     for (var i = 0; i < draft.storefrontPhotoPaths.length; i++) {
       final path = draft.storefrontPhotoPaths[i];
       final ext = PvsRegistrationStorageDataSourceImpl.fileExtension(
         path,
         fallback: 'jpg',
       );
-      storefrontUrls.add(
-        await upload('storefront_$i.$ext', path),
-      );
+      uploadJobs.add((storageName: 'storefront_$i.$ext', localPath: path));
+    }
+
+    if (draft.accountType.requiresSingleDni) {
+      uploadJobs.add((
+        storageName: fileName('dni_front', draft.dniFrontPath!, fallback: 'jpg'),
+        localPath: draft.dniFrontPath!,
+      ));
+      uploadJobs.add((
+        storageName: fileName('dni_back', draft.dniBackPath!, fallback: 'jpg'),
+        localPath: draft.dniBackPath!,
+      ));
+    }
+
+    if (draft.accountType.requiresMemberDnis) {
+      for (var i = 0; i < draft.members.length; i++) {
+        final member = draft.members[i];
+        uploadJobs.add((
+          storageName: fileName(
+            'member_${i}_dni_front',
+            member.dniFrontPath,
+            fallback: 'jpg',
+          ),
+          localPath: member.dniFrontPath,
+        ));
+        uploadJobs.add((
+          storageName: fileName(
+            'member_${i}_dni_back',
+            member.dniBackPath,
+            fallback: 'jpg',
+          ),
+          localPath: member.dniBackPath,
+        ));
+      }
+    }
+
+    if (draft.requiresCuitUpload) {
+      uploadJobs.add((
+        storageName: fileName(
+          'cuit_certificate',
+          draft.cuitCertificatePath!,
+          fallback: 'pdf',
+        ),
+        localPath: draft.cuitCertificatePath!,
+      ));
+    }
+    if (draft.requiresIibbUpload) {
+      uploadJobs.add((
+        storageName: fileName(
+          'iibb_certificate',
+          draft.iibbCertificatePath!,
+          fallback: 'pdf',
+        ),
+        localPath: draft.iibbCertificatePath!,
+      ));
+    }
+
+    if (draft.accountType.requiresSocietyDocs) {
+      uploadJobs.add((
+        storageName: fileName('estatuto', draft.estatutoPath!, fallback: 'pdf'),
+        localPath: draft.estatutoPath!,
+      ));
+      uploadJobs.add((
+        storageName: fileName(
+          'acta_directorio',
+          draft.actaDirectorioPath!,
+          fallback: 'pdf',
+        ),
+        localPath: draft.actaDirectorioPath!,
+      ));
+      uploadJobs.add((
+        storageName: fileName(
+          'designacion_cargos',
+          draft.designacionCargosPath!,
+          fallback: 'pdf',
+        ),
+        localPath: draft.designacionCargosPath!,
+      ));
+      if (draft.poderesPath != null && draft.poderesPath!.isNotEmpty) {
+        uploadJobs.add((
+          storageName: fileName('poderes', draft.poderesPath!, fallback: 'pdf'),
+          localPath: draft.poderesPath!,
+        ));
+      }
+    }
+
+    final fileSizes = <int>[];
+    for (final job in uploadJobs) {
+      fileSizes.add(await File(job.localPath).length());
+    }
+    final totalBytes = fileSizes.fold<int>(0, (a, b) => a + b);
+    var completedBytes = 0;
+
+    void report(double value) {
+      onProgress?.call(value.clamp(0.0, 1.0));
+    }
+
+    report(0);
+
+    Future<String> upload(String storageName, String localPath, int fileIndex) {
+      final fileSize = fileSizes[fileIndex];
+      return storageDataSource.uploadFile(
+        storagePath: '$basePath/$storageName',
+        localPath: localPath,
+        contentType:
+            PvsRegistrationStorageDataSourceImpl.contentTypeForPath(localPath),
+        onProgress: (fileProgress) {
+          if (totalBytes <= 0) return;
+          final overall =
+              (completedBytes + (fileSize * fileProgress)) / totalBytes;
+          // Dejamos el 5% final para el write de Firestore.
+          report(overall * 0.95);
+        },
+      ).then((url) {
+        completedBytes += fileSize;
+        if (totalBytes > 0) {
+          report((completedBytes / totalBytes) * 0.95);
+        }
+        return url;
+      });
+    }
+
+    final uploadedUrls = <String>[];
+    for (var i = 0; i < uploadJobs.length; i++) {
+      final job = uploadJobs[i];
+      uploadedUrls.add(await upload(job.storageName, job.localPath, i));
+    }
+
+    var urlIndex = 0;
+    String nextUrl() => uploadedUrls[urlIndex++];
+
+    final storefrontUrls = <String>[];
+    for (var i = 0; i < draft.storefrontPhotoPaths.length; i++) {
+      storefrontUrls.add(nextUrl());
     }
 
     String? dniFrontUrl;
     String? dniBackUrl;
     if (draft.accountType.requiresSingleDni) {
-      dniFrontUrl = await upload(
-        fileName('dni_front', draft.dniFrontPath!, fallback: 'jpg'),
-        draft.dniFrontPath!,
-      );
-      dniBackUrl = await upload(
-        fileName('dni_back', draft.dniBackPath!, fallback: 'jpg'),
-        draft.dniBackPath!,
-      );
+      dniFrontUrl = nextUrl();
+      dniBackUrl = nextUrl();
     }
 
     final membersPayload = <Map<String, dynamic>>[];
     if (draft.accountType.requiresMemberDnis) {
       for (var i = 0; i < draft.members.length; i++) {
         final member = draft.members[i];
-        final frontUrl = await upload(
-          fileName('member_${i}_dni_front', member.dniFrontPath, fallback: 'jpg'),
-          member.dniFrontPath,
-        );
-        final backUrl = await upload(
-          fileName('member_${i}_dni_back', member.dniBackPath, fallback: 'jpg'),
-          member.dniBackPath,
-        );
+        final frontUrl = nextUrl();
+        final backUrl = nextUrl();
         membersPayload.add({
           if (member.fullName != null && member.fullName!.trim().isNotEmpty)
             'fullName': member.fullName!.trim(),
@@ -128,16 +244,10 @@ class PvsRegistrationRepositoryImpl implements PvsRegistrationRepository {
     String? cuitCertificateUrl;
     String? iibbCertificateUrl;
     if (draft.requiresCuitUpload) {
-      cuitCertificateUrl = await upload(
-        fileName('cuit_certificate', draft.cuitCertificatePath!, fallback: 'pdf'),
-        draft.cuitCertificatePath!,
-      );
+      cuitCertificateUrl = nextUrl();
     }
     if (draft.requiresIibbUpload) {
-      iibbCertificateUrl = await upload(
-        fileName('iibb_certificate', draft.iibbCertificatePath!, fallback: 'pdf'),
-        draft.iibbCertificatePath!,
-      );
+      iibbCertificateUrl = nextUrl();
     }
 
     String? estatutoUrl;
@@ -145,31 +255,16 @@ class PvsRegistrationRepositoryImpl implements PvsRegistrationRepository {
     String? poderesUrl;
     String? designacionUrl;
     if (draft.accountType.requiresSocietyDocs) {
-      estatutoUrl = await upload(
-        fileName('estatuto', draft.estatutoPath!, fallback: 'pdf'),
-        draft.estatutoPath!,
-      );
-      actaUrl = await upload(
-        fileName('acta_directorio', draft.actaDirectorioPath!, fallback: 'pdf'),
-        draft.actaDirectorioPath!,
-      );
-      designacionUrl = await upload(
-        fileName(
-          'designacion_cargos',
-          draft.designacionCargosPath!,
-          fallback: 'pdf',
-        ),
-        draft.designacionCargosPath!,
-      );
+      estatutoUrl = nextUrl();
+      actaUrl = nextUrl();
+      designacionUrl = nextUrl();
       if (draft.poderesPath != null && draft.poderesPath!.isNotEmpty) {
-        poderesUrl = await upload(
-          fileName('poderes', draft.poderesPath!, fallback: 'pdf'),
-          draft.poderesPath!,
-        );
+        poderesUrl = nextUrl();
       }
     }
 
-    return firestoreDataSource.createRegistration(
+    report(0.97);
+    final id = await firestoreDataSource.createRegistration(
       enterpriseId: enterpriseId,
       registrationId: registrationId,
       data: {
@@ -213,6 +308,8 @@ class PvsRegistrationRepositoryImpl implements PvsRegistrationRepository {
         if (user?.name != null) 'cashierName': user!.name,
       },
     );
+    report(1);
+    return id;
   }
 }
 

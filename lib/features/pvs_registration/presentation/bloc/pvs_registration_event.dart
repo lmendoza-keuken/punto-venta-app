@@ -26,6 +26,16 @@ class ClearPvsRegistrationSubmitError extends PvsRegistrationEvent {
   const ClearPvsRegistrationSubmitError();
 }
 
+/// Abre el wizard para una nueva alta sin borrar la solicitud existente.
+class StartNewPvsRegistrationRequested extends PvsRegistrationEvent {
+  const StartNewPvsRegistrationRequested();
+}
+
+/// Cancela una nueva alta y vuelve a la vista de estado de la solicitud previa.
+class CancelNewPvsRegistrationRequested extends PvsRegistrationEvent {
+  const CancelNewPvsRegistrationRequested();
+}
+
 /// Debug: elimina solicitud en Firestore + Storage y reabre el wizard.
 class DebugClearPvsRegistrationRequested extends PvsRegistrationEvent {
   final PvsExistingRegistration registration;

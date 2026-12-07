@@ -1,3 +1,4 @@
 {
-  "dart.flutterSdkPath": ".fvm/versions/3.47.9"
+  "dart.flutterSdkPath": ".fvm/versions/3.47.9",
+  "cmake.sourceDirectory": "/Users/brayan/Desktop/Keuken/punto-venta-app/linux/flutter"
 }

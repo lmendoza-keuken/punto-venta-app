@@ -36,6 +36,12 @@ class PvsRegistrationReady extends PvsRegistrationState {
   final bool isSubmitting;
   final String? submitError;
 
+  /// Progreso de subida 0.0 .. 1.0 (solo relevante si [isSubmitting]).
+  final double uploadProgress;
+
+  /// Si se abrió el wizard desde "Nueva solicitud", permite cancelar y volver.
+  final PvsExistingRegistration? previousRegistration;
+
   const PvsRegistrationReady({
     this.businessName,
     this.ingresosBrutosNumber,
@@ -45,7 +51,11 @@ class PvsRegistrationReady extends PvsRegistrationState {
     this.preloadNotice,
     this.isSubmitting = false,
     this.submitError,
+    this.uploadProgress = 0,
+    this.previousRegistration,
   });
+
+  bool get canCancelNewRegistration => previousRegistration != null;
 
   PvsRegistrationReady copyWith({
     String? businessName,
@@ -57,6 +67,9 @@ class PvsRegistrationReady extends PvsRegistrationState {
     bool? isSubmitting,
     String? submitError,
     bool clearSubmitError = false,
+    double? uploadProgress,
+    PvsExistingRegistration? previousRegistration,
+    bool clearPreviousRegistration = false,
   }) {
     return PvsRegistrationReady(
       businessName: businessName ?? this.businessName,
@@ -69,6 +82,10 @@ class PvsRegistrationReady extends PvsRegistrationState {
       isSubmitting: isSubmitting ?? this.isSubmitting,
       submitError:
           clearSubmitError ? null : (submitError ?? this.submitError),
+      uploadProgress: uploadProgress ?? this.uploadProgress,
+      previousRegistration: clearPreviousRegistration
+          ? null
+          : (previousRegistration ?? this.previousRegistration),
     );
   }
 
@@ -82,6 +99,8 @@ class PvsRegistrationReady extends PvsRegistrationState {
         preloadNotice,
         isSubmitting,
         submitError,
+        uploadProgress,
+        previousRegistration,
       ];
 }
 

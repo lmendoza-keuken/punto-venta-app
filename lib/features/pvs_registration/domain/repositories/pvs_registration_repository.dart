@@ -2,7 +2,10 @@ import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_ex
 import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_registration_draft.dart';
 
 abstract class PvsRegistrationRepository {
-  Future<String> submitRegistration(PvsRegistrationDraft draft);
+  Future<String> submitRegistration(
+    PvsRegistrationDraft draft, {
+    void Function(double progress)? onProgress,
+  });
 
   Future<PvsExistingRegistration?> getLatestRegistration();
 

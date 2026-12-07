@@ -9,12 +9,14 @@ class RegistrationStatusView extends StatelessWidget {
     super.key,
     required this.registration,
     required this.onGoHome,
+    required this.onStartNew,
     this.onDebugClear,
     this.clearing = false,
   });
 
   final PvsExistingRegistration registration;
   final VoidCallback onGoHome;
+  final VoidCallback onStartNew;
   final VoidCallback? onDebugClear;
   final bool clearing;
 
@@ -26,7 +28,9 @@ class RegistrationStatusView extends StatelessWidget {
         ? null
         : '${created.day.toString().padLeft(2, '0')}/'
             '${created.month.toString().padLeft(2, '0')}/'
-            '${created.year}';
+            '${created.year} '
+            '${created.hour.toString().padLeft(2, '0')}:'
+            '${created.minute.toString().padLeft(2, '0')}';
     final showDebugClear = FeatureFlags.enablePvsRegistrationDebugClear &&
         onDebugClear != null;
 
@@ -50,8 +54,8 @@ class RegistrationStatusView extends StatelessWidget {
         ),
         const SizedBox(height: AppDimensions.paddingS),
         Text(
-          'Podés consultar el estado acá. No es necesario volver a enviar '
-          'la documentación mientras la solicitud esté en curso.',
+          'Podés consultar el estado de tu última solicitud. '
+          'Si necesitás, también podés iniciar otra alta.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: AppColors.textSecondary,
@@ -107,11 +111,28 @@ class RegistrationStatusView extends StatelessWidget {
         const SizedBox(height: AppDimensions.paddingL),
         SizedBox(
           height: 50,
-          child: ElevatedButton(
-            onPressed: clearing ? null : onGoHome,
+          child: ElevatedButton.icon(
+            onPressed: clearing ? null : onStartNew,
+            icon: const Icon(Icons.add),
+            label: const Text('Nueva solicitud de alta'),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius:
+                    BorderRadius.circular(AppDimensions.borderRadiusM),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppDimensions.paddingS),
+        SizedBox(
+          height: 50,
+          child: OutlinedButton(
+            onPressed: clearing ? null : onGoHome,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary),
               shape: RoundedRectangleBorder(
                 borderRadius:
                     BorderRadius.circular(AppDimensions.borderRadiusM),

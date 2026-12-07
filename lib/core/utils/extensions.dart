@@ -17,7 +17,8 @@ extension FormatCurrency on double {
         break;
     }
 
-    return '\$ ${format.format(this)}';
+    final value = this == 0 ? 0.0 : this;
+    return '\$ ${format.format(value)}';
   }
 }
 
