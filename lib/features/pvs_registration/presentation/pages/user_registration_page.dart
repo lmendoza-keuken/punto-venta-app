@@ -706,9 +706,8 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
           if (_uploadDialogVisible && context.mounted) {
             Navigator.of(context, rootNavigator: false).pop();
           }
-          await showSubmissionSentDialog(context);
           if (!context.mounted) return;
-          context.go(RoutePaths.pos);
+          await showSubmissionSentDialog(context);
         }
       },
       buildWhen: (previous, current) {
