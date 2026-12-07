@@ -20,10 +20,10 @@ class PvsRegistrationRepositoryImpl implements PvsRegistrationRepository {
   });
 
   @override
-  Future<PvsExistingRegistration?> getLatestRegistration() async {
+  Future<List<PvsExistingRegistration>> listRegistrations() async {
     final enterprise = await authLocalDataSource.getCachedEnterprise();
-    if (enterprise == null) return null;
-    return firestoreDataSource.getLatestRegistration(enterprise.id.toString());
+    if (enterprise == null) return const [];
+    return firestoreDataSource.listRegistrations(enterprise.id.toString());
   }
 
   @override

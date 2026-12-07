@@ -10,8 +10,8 @@ abstract class PvsRegistrationFirestoreDataSource {
     required Map<String, dynamic> data,
   });
 
-  /// Última solicitud de alta de la empresa, o `null` si no hay ninguna.
-  Future<PvsExistingRegistration?> getLatestRegistration(String enterpriseId);
+  /// Solicitudes de alta de la empresa, más recientes primero.
+  Future<List<PvsExistingRegistration>> listRegistrations(String enterpriseId);
 
   Future<void> deleteRegistration({
     required String enterpriseId,
@@ -57,30 +57,28 @@ class PvsRegistrationFirestoreDataSourceImpl
   }
 
   @override
-  Future<PvsExistingRegistration?> getLatestRegistration(
+  Future<List<PvsExistingRegistration>> listRegistrations(
     String enterpriseId,
   ) async {
     QuerySnapshot<Map<String, dynamic>> snap;
     try {
       snap = await _collection(enterpriseId)
           .orderBy('createdAt', descending: true)
-          .limit(1)
           .get();
-      if (snap.docs.isNotEmpty) return _fromDoc(snap.docs.first);
+      return snap.docs.map(_fromDoc).toList();
     } catch (_) {
-      // Sin índice / createdAt pendiente: leemos y elegimos en cliente.
+      // Sin índice / createdAt pendiente: leemos y ordenamos en cliente.
     }
 
-    snap = await _collection(enterpriseId).limit(20).get();
-    if (snap.docs.isEmpty) return null;
+    snap = await _collection(enterpriseId).get();
+    if (snap.docs.isEmpty) return const [];
 
-    final parsed = snap.docs.map(_fromDoc).toList()
+    return snap.docs.map(_fromDoc).toList()
       ..sort((a, b) {
         final aAt = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         final bAt = b.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
         return bAt.compareTo(aAt);
       });
-    return parsed.first;
   }
 
   @override

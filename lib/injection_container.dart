@@ -39,7 +39,7 @@ import 'package:punto_venta_app/features/pvs_registration/domain/repositories/pv
 import 'package:punto_venta_app/features/pvs_registration/domain/services/pvs_document_ocr_validator.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/services/pvs_location_service.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/usecases/delete_pvs_registration_usecase.dart';
-import 'package:punto_venta_app/features/pvs_registration/domain/usecases/get_latest_pvs_registration_usecase.dart';
+import 'package:punto_venta_app/features/pvs_registration/domain/usecases/list_pvs_registrations_usecase.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/usecases/preload_pvs_registration_fiscal_data_usecase.dart';
 import 'package:punto_venta_app/features/pvs_registration/domain/usecases/submit_pvs_registration_usecase.dart';
 import 'package:punto_venta_app/features/pvs_registration/presentation/bloc/pvs_registration_bloc.dart';
@@ -321,7 +321,7 @@ Future<void> init() async {
     ),
   );
   sl.registerLazySingleton(() => SubmitPvsRegistrationUsecase(sl()));
-  sl.registerLazySingleton(() => GetLatestPvsRegistrationUsecase(sl()));
+  sl.registerLazySingleton(() => ListPvsRegistrationsUsecase(sl()));
   sl.registerLazySingleton(() => DeletePvsRegistrationUsecase(sl()));
   sl.registerLazySingleton(
     () => PreloadPvsRegistrationFiscalDataUsecase(
@@ -334,7 +334,7 @@ Future<void> init() async {
   sl.registerFactory(
     () => PvsRegistrationBloc(
       preloadPvsRegistrationFiscalDataUsecase: sl(),
-      getLatestPvsRegistrationUsecase: sl(),
+      listPvsRegistrationsUsecase: sl(),
       submitPvsRegistrationUsecase: sl(),
       deletePvsRegistrationUsecase: sl(),
     ),

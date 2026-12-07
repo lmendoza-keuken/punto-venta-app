@@ -7,38 +7,33 @@ import 'package:punto_venta_app/features/pvs_registration/domain/entities/pvs_ex
 class RegistrationStatusView extends StatelessWidget {
   const RegistrationStatusView({
     super.key,
-    required this.registration,
+    required this.registrations,
     required this.onGoHome,
     required this.onStartNew,
     this.onDebugClear,
     this.clearing = false,
   });
 
-  final PvsExistingRegistration registration;
+  /// Más recientes primero.
+  final List<PvsExistingRegistration> registrations;
   final VoidCallback onGoHome;
   final VoidCallback onStartNew;
-  final VoidCallback? onDebugClear;
+  final ValueChanged<PvsExistingRegistration>? onDebugClear;
   final bool clearing;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final created = registration.createdAt;
-    final createdText = created == null
-        ? null
-        : '${created.day.toString().padLeft(2, '0')}/'
-            '${created.month.toString().padLeft(2, '0')}/'
-            '${created.year} '
-            '${created.hour.toString().padLeft(2, '0')}:'
-            '${created.minute.toString().padLeft(2, '0')}';
+    final count = registrations.length;
     final showDebugClear = FeatureFlags.enablePvsRegistrationDebugClear &&
         onDebugClear != null;
+    final anyPending = registrations.any((r) => r.isPending);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Icon(
-          registration.isPending
+          anyPending
               ? Icons.hourglass_top_outlined
               : Icons.mark_email_read_outlined,
           size: 56,
@@ -46,7 +41,9 @@ class RegistrationStatusView extends StatelessWidget {
         ),
         const SizedBox(height: AppDimensions.paddingM),
         Text(
-          'Ya realizaste una solicitud de alta',
+          count == 1
+              ? 'Ya realizaste una solicitud de alta'
+              : 'Ya realizaste $count solicitudes de alta',
           textAlign: TextAlign.center,
           style: theme.textTheme.titleLarge?.copyWith(
             fontWeight: FontWeight.w700,
@@ -54,8 +51,11 @@ class RegistrationStatusView extends StatelessWidget {
         ),
         const SizedBox(height: AppDimensions.paddingS),
         Text(
-          'Podés consultar el estado de tu última solicitud. '
-          'Si necesitás, también podés iniciar otra alta.',
+          count == 1
+              ? 'Podés consultar el estado de tu solicitud. '
+                  'Si necesitás, también podés iniciar otra alta.'
+              : 'Estas son tus solicitudes, de la más reciente a la más antigua. '
+                  'Si necesitás, podés iniciar otra alta.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: AppColors.textSecondary,
@@ -63,51 +63,21 @@ class RegistrationStatusView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppDimensions.paddingL),
-        Material(
-          color: AppColors.background,
-          borderRadius: BorderRadius.circular(AppDimensions.borderRadiusM),
-          child: Padding(
-            padding: const EdgeInsets.all(AppDimensions.paddingM),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _StatusRow(
-                  label: 'Estado',
-                  value: registration.statusLabel,
-                ),
-                if (registration.fantasyName != null &&
-                    registration.fantasyName!.trim().isNotEmpty) ...[
-                  const SizedBox(height: AppDimensions.paddingS),
-                  _StatusRow(
-                    label: 'Nombre de fantasía',
-                    value: registration.fantasyName!.trim(),
-                  ),
-                ],
-                if (registration.accountType != null &&
-                    registration.accountType!.trim().isNotEmpty) ...[
-                  const SizedBox(height: AppDimensions.paddingS),
-                  _StatusRow(
-                    label: 'Tipo de cuenta',
-                    value: registration.accountType!.trim(),
-                  ),
-                ],
-                if (createdText != null) ...[
-                  const SizedBox(height: AppDimensions.paddingS),
-                  _StatusRow(
-                    label: 'Fecha de envío',
-                    value: createdText,
-                  ),
-                ],
-                const SizedBox(height: AppDimensions.paddingS),
-                _StatusRow(
-                  label: 'ID solicitud',
-                  value: registration.id,
-                  mono: true,
-                ),
-              ],
-            ),
+        for (var i = 0; i < registrations.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppDimensions.paddingM),
+          _RegistrationCard(
+            registration: registrations[i],
+            indexLabel: count > 1 ? '#${i + 1}' : null,
+            showDebugClear: showDebugClear,
+            clearing: clearing,
+            onDebugClear: onDebugClear == null
+                ? null
+                : () => _confirmDebugClear(
+                      context,
+                      registrations[i],
+                    ),
           ),
-        ),
+        ],
         const SizedBox(height: AppDimensions.paddingL),
         SizedBox(
           height: 50,
@@ -141,45 +111,21 @@ class RegistrationStatusView extends StatelessWidget {
             child: const Text('Volver al inicio'),
           ),
         ),
-        if (showDebugClear) ...[
-          const SizedBox(height: AppDimensions.paddingM),
-          SizedBox(
-            height: 50,
-            child: OutlinedButton.icon(
-              onPressed: clearing
-                  ? null
-                  : () => _confirmDebugClear(context),
-              icon: clearing
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.bug_report_outlined),
-              label: Text(
-                clearing
-                    ? 'Eliminando…'
-                    : 'DEBUG: limpiar solicitud',
-              ),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                side: const BorderSide(color: AppColors.error),
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
 
-  Future<void> _confirmDebugClear(BuildContext context) async {
+  Future<void> _confirmDebugClear(
+    BuildContext context,
+    PvsExistingRegistration registration,
+  ) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Limpiar solicitud (debug)'),
-        content: const Text(
+        content: Text(
           'Se va a borrar el documento en Firestore y los archivos '
-          'en Storage de esta solicitud. ¿Continuar?',
+          'en Storage de la solicitud ${registration.id}. ¿Continuar?',
         ),
         actions: [
           TextButton(
@@ -194,8 +140,118 @@ class RegistrationStatusView extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      onDebugClear?.call();
+      onDebugClear?.call(registration);
     }
+  }
+}
+
+class _RegistrationCard extends StatelessWidget {
+  const _RegistrationCard({
+    required this.registration,
+    required this.showDebugClear,
+    required this.clearing,
+    this.indexLabel,
+    this.onDebugClear,
+  });
+
+  final PvsExistingRegistration registration;
+  final String? indexLabel;
+  final bool showDebugClear;
+  final bool clearing;
+  final VoidCallback? onDebugClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final created = registration.createdAt;
+    final createdText = created == null
+        ? null
+        : '${created.day.toString().padLeft(2, '0')}/'
+            '${created.month.toString().padLeft(2, '0')}/'
+            '${created.year} '
+            '${created.hour.toString().padLeft(2, '0')}:'
+            '${created.minute.toString().padLeft(2, '0')}';
+
+    return Material(
+      color: AppColors.background,
+      borderRadius: BorderRadius.circular(AppDimensions.borderRadiusM),
+      child: Padding(
+        padding: const EdgeInsets.all(AppDimensions.paddingM),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (indexLabel != null) ...[
+              Text(
+                'Solicitud $indexLabel',
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+              const SizedBox(height: AppDimensions.paddingS),
+            ],
+            _StatusRow(
+              label: 'Estado',
+              value: registration.statusLabel,
+            ),
+            if (registration.fantasyName != null &&
+                registration.fantasyName!.trim().isNotEmpty) ...[
+              const SizedBox(height: AppDimensions.paddingS),
+              _StatusRow(
+                label: 'Nombre de fantasía',
+                value: registration.fantasyName!.trim(),
+              ),
+            ],
+            if (registration.accountType != null &&
+                registration.accountType!.trim().isNotEmpty) ...[
+              const SizedBox(height: AppDimensions.paddingS),
+              _StatusRow(
+                label: 'Tipo de cuenta',
+                value: registration.accountType!.trim(),
+              ),
+            ],
+            if (createdText != null) ...[
+              const SizedBox(height: AppDimensions.paddingS),
+              _StatusRow(
+                label: 'Fecha de envío',
+                value: createdText,
+              ),
+            ],
+            const SizedBox(height: AppDimensions.paddingS),
+            _StatusRow(
+              label: 'ID solicitud',
+              value: registration.id,
+              mono: true,
+            ),
+            if (showDebugClear) ...[
+              const SizedBox(height: AppDimensions.paddingM),
+              SizedBox(
+                width: double.infinity,
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: clearing ? null : onDebugClear,
+                  icon: clearing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.bug_report_outlined, size: 18),
+                  label: Text(
+                    clearing
+                        ? 'Eliminando…'
+                        : 'DEBUG: limpiar esta solicitud',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: const BorderSide(color: AppColors.error),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 

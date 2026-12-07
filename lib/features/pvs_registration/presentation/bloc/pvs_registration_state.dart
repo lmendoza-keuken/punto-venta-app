@@ -16,14 +16,18 @@ class PvsRegistrationPreloading extends PvsRegistrationState {
   const PvsRegistrationPreloading();
 }
 
-/// Ya existe una solicitud de alta para la empresa en sesión.
+/// Ya existen solicitudes de alta para la empresa en sesión.
 class PvsRegistrationAlreadySubmitted extends PvsRegistrationState {
-  final PvsExistingRegistration registration;
+  /// Más recientes primero.
+  final List<PvsExistingRegistration> registrations;
 
-  const PvsRegistrationAlreadySubmitted(this.registration);
+  const PvsRegistrationAlreadySubmitted(this.registrations);
+
+  PvsExistingRegistration? get latest =>
+      registrations.isEmpty ? null : registrations.first;
 
   @override
-  List<Object?> get props => [registration];
+  List<Object?> get props => [registrations];
 }
 
 class PvsRegistrationReady extends PvsRegistrationState {
@@ -40,7 +44,7 @@ class PvsRegistrationReady extends PvsRegistrationState {
   final double uploadProgress;
 
   /// Si se abrió el wizard desde "Nueva solicitud", permite cancelar y volver.
-  final PvsExistingRegistration? previousRegistration;
+  final List<PvsExistingRegistration>? previousRegistrations;
 
   const PvsRegistrationReady({
     this.businessName,
@@ -52,10 +56,11 @@ class PvsRegistrationReady extends PvsRegistrationState {
     this.isSubmitting = false,
     this.submitError,
     this.uploadProgress = 0,
-    this.previousRegistration,
+    this.previousRegistrations,
   });
 
-  bool get canCancelNewRegistration => previousRegistration != null;
+  bool get canCancelNewRegistration =>
+      previousRegistrations != null && previousRegistrations!.isNotEmpty;
 
   PvsRegistrationReady copyWith({
     String? businessName,
@@ -68,8 +73,8 @@ class PvsRegistrationReady extends PvsRegistrationState {
     String? submitError,
     bool clearSubmitError = false,
     double? uploadProgress,
-    PvsExistingRegistration? previousRegistration,
-    bool clearPreviousRegistration = false,
+    List<PvsExistingRegistration>? previousRegistrations,
+    bool clearPreviousRegistrations = false,
   }) {
     return PvsRegistrationReady(
       businessName: businessName ?? this.businessName,
@@ -83,9 +88,9 @@ class PvsRegistrationReady extends PvsRegistrationState {
       submitError:
           clearSubmitError ? null : (submitError ?? this.submitError),
       uploadProgress: uploadProgress ?? this.uploadProgress,
-      previousRegistration: clearPreviousRegistration
+      previousRegistrations: clearPreviousRegistrations
           ? null
-          : (previousRegistration ?? this.previousRegistration),
+          : (previousRegistrations ?? this.previousRegistrations),
     );
   }
 
@@ -100,7 +105,7 @@ class PvsRegistrationReady extends PvsRegistrationState {
         isSubmitting,
         submitError,
         uploadProgress,
-        previousRegistration,
+        previousRegistrations,
       ];
 }
 

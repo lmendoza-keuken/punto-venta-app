@@ -670,25 +670,30 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
           _applyPreload(state);
           if (state.isSubmitting && !_uploadDialogVisible) {
             _uploadDialogVisible = true;
+            final bloc = context.read<PvsRegistrationBloc>();
             // ignore: unawaited_futures
             showDialog<void>(
               context: context,
               barrierDismissible: false,
-              builder: (dialogContext) {
-                return BlocBuilder<PvsRegistrationBloc, PvsRegistrationState>(
-                  builder: (context, s) {
-                    final progress = s is PvsRegistrationReady
-                        ? s.uploadProgress
-                        : 1.0;
-                    return SubmissionProgressDialog(progress: progress);
-                  },
+              useRootNavigator: false,
+              builder: (_) {
+                return BlocProvider.value(
+                  value: bloc,
+                  child: BlocBuilder<PvsRegistrationBloc, PvsRegistrationState>(
+                    builder: (context, s) {
+                      final progress = s is PvsRegistrationReady
+                          ? s.uploadProgress
+                          : 1.0;
+                      return SubmissionProgressDialog(progress: progress);
+                    },
+                  ),
                 );
               },
             ).whenComplete(() {
               _uploadDialogVisible = false;
             });
           } else if (!state.isSubmitting && _uploadDialogVisible) {
-            Navigator.of(context, rootNavigator: true).pop();
+            Navigator.of(context, rootNavigator: false).pop();
           }
           final error = state.submitError;
           if (error != null) {
@@ -699,7 +704,7 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
           }
         } else if (state is PvsRegistrationSubmitSuccess) {
           if (_uploadDialogVisible && context.mounted) {
-            Navigator.of(context, rootNavigator: true).pop();
+            Navigator.of(context, rootNavigator: false).pop();
           }
           await showSubmissionSentDialog(context);
           if (!context.mounted) return;
@@ -756,8 +761,8 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
                                 ),
                                 child: alreadySubmitted != null
                                     ? RegistrationStatusView(
-                                        registration:
-                                            alreadySubmitted.registration,
+                                        registrations:
+                                            alreadySubmitted.registrations,
                                         onGoHome: () =>
                                             context.go(RoutePaths.pos),
                                         onStartNew: () {
@@ -768,14 +773,13 @@ class _UserRegistrationPageState extends State<UserRegistrationPage> {
                                                 const StartNewPvsRegistrationRequested(),
                                               );
                                         },
-                                        onDebugClear: () {
+                                        onDebugClear: (registration) {
                                           _resetWizardLocalState();
                                           context
                                               .read<PvsRegistrationBloc>()
                                               .add(
                                                 DebugClearPvsRegistrationRequested(
-                                                  alreadySubmitted
-                                                      .registration,
+                                                  registration,
                                                 ),
                                               );
                                         },

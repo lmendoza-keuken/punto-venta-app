@@ -7,7 +7,8 @@ abstract class PvsRegistrationRepository {
     void Function(double progress)? onProgress,
   });
 
-  Future<PvsExistingRegistration?> getLatestRegistration();
+  /// Solicitudes de la empresa en sesión, más recientes primero.
+  Future<List<PvsExistingRegistration>> listRegistrations();
 
   /// Debug: borra doc Firestore + carpeta Storage de la solicitud.
   Future<void> deleteRegistration(PvsExistingRegistration registration);
