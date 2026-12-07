@@ -7,6 +7,12 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+def propertiesFile = rootProject.file("key.properties")
+def keystoreProperties = new Properties()
+if (propertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(propertiesFile))
+}
+
 android {
     namespace "ar.com.keuken.punto_venta_app"
     compileSdk 37
@@ -29,9 +35,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystoreProperties != null && keystoreProperties["storeFile"] != null) {
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+                storeFile = file(keystoreProperties["storeFile"])
+                storePassword = keystoreProperties["storePassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig signingConfigs.debug
+            signingConfig = signingConfigs.getByName("release")
         }
     }
 
