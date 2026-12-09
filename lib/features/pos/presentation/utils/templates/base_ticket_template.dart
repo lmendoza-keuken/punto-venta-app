@@ -5,6 +5,8 @@ import 'package:punto_venta_app/core/utils/extensions.dart';
 import 'package:punto_venta_app/core/utils/utils.dart' as utils;
 import 'package:punto_venta_app/features/pos/domain/entities/cart_log_entry.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/print_job.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/qrcode_image_builder.dart';
 
 /// Clase base
@@ -245,6 +247,18 @@ abstract class BaseTicketTemplate {
       TicketCommand.alignment(TicketAlignment.left),
     ];
     final entries = _printableLogEntries();
+    final itemLevel = printJob.paymentAdjustmentDisplayMode ==
+        PaymentAdjustmentDisplayMode.itemLevel;
+    // Recargo: precios inflados (sin línea). Descuento: precios base + línea.
+    final inflatePrices = printJob.hasPaymentSurcharge;
+    final showLineDiscounts = itemLevel && printJob.hasPaymentDiscount;
+    final priceFactor = inflatePrices ? printJob.netFactor : 1.0;
+    final baseTotalForShare = printJob.effectiveBaseTotal;
+    final absNetDiscount = printJob.hasPaymentDiscount
+        ? ApplyPaymentMethodDiscountUseCase.round2(
+            -printJob.paymentAdjustmentNet,
+          )
+        : 0.0;
 
     for (final entry in entries) {
       final item = entry.item;
@@ -260,11 +274,15 @@ abstract class BaseTicketTemplate {
       commands.add(TicketCommand.feedLine());
 
       final basePrice = item.product.price ?? 0;
-      final displayPrice = getDisplayUnitPrice(
+      var displayPrice = getDisplayUnitPrice(
         item,
         basePrice,
         showPricesWithTax: showPricesWithTax,
       );
+      if (inflatePrices) {
+        displayPrice =
+            ApplyPaymentMethodDiscountUseCase.round2(displayPrice * priceFactor);
+      }
       final isWeighted = item.isWeighted == true;
       final lineTotal = isWeighted
           ? displayPrice * (item.weightKg ?? 0.0)
@@ -278,11 +296,70 @@ abstract class BaseTicketTemplate {
       // Evita pad a 48 que en PTA se parte y deja el total en otra línea.
       final qtyPriceLabel = '  $qtyLabel x ${displayPrice.formatToCurrency()}';
       commands.add(TicketCommand.lineWithValue(qtyPriceLabel, totalLabel));
+
+      if (showLineDiscounts && isAdd && baseTotalForShare > 0) {
+        final lineBasePrice = getDisplayUnitPrice(
+          item,
+          basePrice,
+          showPricesWithTax: showPricesWithTax,
+        );
+        final lineBase = isWeighted
+            ? lineBasePrice * (item.weightKg ?? 0.0)
+            : lineBasePrice * item.quantity;
+        final lineShare = lineBase / baseTotalForShare;
+        final lineDiscount = ApplyPaymentMethodDiscountUseCase.round2(
+          absNetDiscount * lineShare,
+        );
+        if (lineDiscount > 0) {
+          commands.add(
+            TicketCommand.lineWithValue(
+              '  Descuento',
+              '-${lineDiscount.formatToCurrency()}',
+            ),
+          );
+        }
+      }
     }
 
     commands.add(TicketCommand.text(buildSeparator('-')));
     commands.add(TicketCommand.feedLine());
 
+    return commands;
+  }
+
+  List<TicketCommand> _paymentAdjustmentTotalLines() {
+    final commands = <TicketCommand>[];
+    final net = printJob.paymentAdjustmentNet;
+    // Recargo: absorbido en precios de ítem (nunca línea "Recargo...").
+    if (net >= 0) return commands;
+
+    // Descuento neto: Subtotal venta + línea de descuento de medios.
+    commands.add(
+      TicketCommand.lineWithValue(
+        'Subtotal:',
+        printJob.effectiveBaseTotal.formatToCurrency(),
+      ),
+    );
+
+    final mode = printJob.paymentAdjustmentDisplayMode;
+    if (mode == PaymentAdjustmentDisplayMode.footer) {
+      commands.add(
+        TicketCommand.lineWithValue(
+          'Descuento medios de pago:',
+          (-net).formatToCurrency(),
+        ),
+      );
+      commands.add(TicketCommand.feedLine());
+      return commands;
+    }
+
+    commands.add(
+      TicketCommand.lineWithValue(
+        'Descuento:',
+        (-net).formatToCurrency(),
+      ),
+    );
+    commands.add(TicketCommand.feedLine());
     return commands;
   }
 
@@ -306,9 +383,13 @@ abstract class BaseTicketTemplate {
   List<TicketCommand> buildDetailedTotals() {
     final commands = <TicketCommand>[];
 
-    // Calcular subtotal restando todos los impuestos
+    // Recargo: impuestos/precios sobre Total a cobrar.
+    // Descuento: base de venta + línea "Descuento medios de pago".
+    final totalsBase = printJob.hasPaymentSurcharge
+        ? printJob.total
+        : printJob.effectiveBaseTotal;
     final subtotalAmount =
-        (printJob.total -
+        (totalsBase -
                 printJob.totalTax -
                 printJob.iibbTax -
                 printJob.vatPerception -
@@ -345,6 +426,8 @@ abstract class BaseTicketTemplate {
 
     // commands.add(TicketCommand.text(buildSeparator('_')));
     commands.add(TicketCommand.feedLine());
+
+    commands.addAll(_paymentAdjustmentTotalLines());
 
     if (printJob.receivedAmount != null && printJob.change != null) {
       final receivedAmount = printJob.receivedAmount!.formatToCurrency();
@@ -385,6 +468,8 @@ abstract class BaseTicketTemplate {
   /// Construye totales simplificados sin desglose de impuestos
   List<TicketCommand> buildSimplifiedTotals() {
     final commands = <TicketCommand>[];
+
+    commands.addAll(_paymentAdjustmentTotalLines());
 
     if (printJob.receivedAmount != null && printJob.change != null) {
       final receivedAmount = printJob.receivedAmount!.formatToCurrency();

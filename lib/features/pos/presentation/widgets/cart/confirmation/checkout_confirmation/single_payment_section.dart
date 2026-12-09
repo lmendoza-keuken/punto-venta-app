@@ -3,6 +3,7 @@ import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/checkout_confirmation/add_payment_method_outlined_button.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/checkout_confirmation/payment_method_adjustment_badge.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/confirmation_helpers.dart';
 
 class SinglePaymentSection extends StatelessWidget {
@@ -84,6 +85,8 @@ class SinglePaymentSection extends StatelessWidget {
             ),
           ),
         ),
+        if (selectedPayment != null)
+          PaymentMethodAdjustmentBadge(paymentMethod: selectedPayment!),
         if (detailsWidget != null) ...[
           detailsWidget!,
           const SizedBox(height: 12),

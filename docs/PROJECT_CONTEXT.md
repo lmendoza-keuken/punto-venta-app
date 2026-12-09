@@ -52,6 +52,7 @@ lib/
 | [endpoints.md](endpoints.md) | Inventario API Retrofit + externos |
 | [platforms.md](platforms.md) | Windows / Android POS / tablet / mobile / web |
 | [features-map.md](features-map.md) | Features, rutas, BLoCs |
+| [payment-method-adjustment-flow.md](payment-method-adjustment-flow.md) | Descuento/recargo por medio: ciclo, Paga con, multi, ticket |
 
 ## Skills procedurales
 

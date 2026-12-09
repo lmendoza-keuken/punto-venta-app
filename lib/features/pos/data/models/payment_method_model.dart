@@ -16,6 +16,7 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
     @JsonKey(name: 'deleted_at') String? deletedAt,
     @JsonKey(name: 'qr_type', fromJson: qrTypeFromJson, toJson: qrTypeToJson)
     QrType? qrType,
+    @JsonKey(name: 'discount') double? discount,
   }) = _PaymentMethodModel;
 
   factory PaymentMethodModel.fromJson(Map<String, dynamic> json) =>
@@ -28,6 +29,7 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
       shortDescription: pm.shortDescription,
       deletedAt: pm.deleteAt,
       qrType: pm.qrType,
+      discount: pm.discount,
     );
   }
 
@@ -38,6 +40,7 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
       shortDescription: shortDescription ?? "",
       deleteAt: deletedAt ?? "",
       qrType: qrType ?? _inferQrType(description, shortDescription),
+      discount: discount,
     );
   }
 }

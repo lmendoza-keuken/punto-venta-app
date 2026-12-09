@@ -7,13 +7,15 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_return_reasons_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_dispose_reasons_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/calculate_order_taxes_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/run_payment_method_cycle_usecase.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/cart/cart_bloc.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/cart/cart_state.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/clients/clients_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/clients/clients_state.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/checkout/checkout_event.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/ui/ui_state.dart';
-import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/confirmation_helpers.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/pdv_config.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method_config.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_branches_usecase.dart';
@@ -37,10 +39,6 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
   PaymentMethodsConfig? _paymentMethodsConfig;
   PdvConfig? _pdvConfig;
   CartMode _cartMode = CartMode.sale;
-
-  /// Cuando el usuario edita un método secundario, se bloquea el auto-balance.
-  /// Sigue permitido completar el restante al editar el primer método o al agregar.
-  bool _paymentDistributionLocked = false;
 
   CheckoutConfirmationCubit({
     required this.fetchReturnReasonsUsecase,
@@ -113,11 +111,18 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     if (state.selectedPayments.isNotEmpty) return;
     if (defaultPaymentMethod != null) {
       final payments = [defaultPaymentMethod.copyWith(amount: totalAmount)];
-      final result = calculateChangeAndAmounts(payments, totalAmount);
+      final derived = _derivePaymentTotals(
+        payments,
+        totalAmount,
+        presetCashReceived: true,
+        source: 'initializePayments',
+      );
       emit(state.copyWith(
-        selectedPayments: payments,
-        receivedAmount: result.receivedAmount,
-        change: result.change,
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
       ));
       _updateActiveBranch();
     }
@@ -128,12 +133,18 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         (state.selectedPayments.length == 1 &&
             state.selectedPayments.first.id != method.id)) {
       final payments = [method.copyWith(amount: totalAmount)];
-      final result = calculateChangeAndAmounts(payments, totalAmount);
-      _paymentDistributionLocked = false;
+      final derived = _derivePaymentTotals(
+        payments,
+        totalAmount,
+        presetCashReceived: true,
+        source: 'selectSinglePaymentMethod',
+      );
       emit(state.copyWith(
-        selectedPayments: payments,
-        receivedAmount: result.receivedAmount,
-        change: result.change,
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
         // Al cambiar de método de pago único, forzamos a recalcular la sucursal por defecto
         resetActiveBranch: true,
       ));
@@ -144,24 +155,64 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
   void addPaymentMethod(
       PaymentMethod method, double defaultAmount, double totalAmount) {
     final updated = List<PaymentMethod>.from(state.selectedPayments);
+    assert(defaultAmount >= 0);
+
+    // Un solo medio con cobrado parcial (Paga con / Monto a cobrar < total):
+    // fijar su base y dejar el saldo al método nuevo. Así el monto persiste.
+    if (updated.length == 1) {
+      final first = updated[0];
+      final saleTotal =
+          ApplyPaymentMethodDiscountUseCase.round2(totalAmount);
+      final fullAdjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+        saleTotal,
+        first.discount,
+      );
+      final isCash = _isCashMethod(first);
+      final double collected;
+      if (isCash) {
+        collected = first.receivedAmount ?? fullAdjusted;
+      } else {
+        collected = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+          first.amount ?? saleTotal,
+          first.discount,
+        );
+      }
+      final isPartial = collected < fullAdjusted - 0.009;
+      if (isPartial && collected > 0.009) {
+        final firstBase = ApplyPaymentMethodDiscountUseCase.baseFromAdjusted(
+          collected,
+          first.discount,
+        );
+        final clamped =
+            firstBase > saleTotal ? saleTotal : firstBase;
+        updated[0] = first.copyWith(
+          amount: clamped,
+          receivedAmount: isCash ? collected : null,
+          clearReceivedAmount: !isCash,
+        );
+      }
+    }
+
     final allocated =
         updated.fold<double>(0.0, (sum, pm) => sum + (pm.amount ?? 0.0));
     final remaining =
-        double.parse((totalAmount - allocated).toStringAsFixed(2));
-    // Precarga: el nuevo método recibe el restante por cobrar.
-    final preloadAmount = remaining > 0 ? remaining : defaultAmount;
-    updated.add(method.copyWith(
-      amount: preloadAmount > 0 ? preloadAmount : 0.0,
-    ));
-    // Al agregar, se permite completar el restante si aún se edita el 1er método.
-    _paymentDistributionLocked = false;
-    // Efectivo no edita monto: siempre absorbe el remanente.
-    _syncCashAmountsToRemaining(updated, totalAmount);
-    final result = calculateChangeAndAmounts(updated, totalAmount);
+        ApplyPaymentMethodDiscountUseCase.round2(totalAmount - allocated);
+    final preloadAmount = remaining > 0 ? remaining : 0.0;
+    updated.add(method.copyWith(amount: preloadAmount));
+
+    // No re-presetear "Paga con" de medios que ya tenían recibido editado.
+    final derived = _derivePaymentTotals(
+      updated,
+      totalAmount,
+      presetCashReceived: false,
+      source: 'addPaymentMethod',
+    );
     emit(state.copyWith(
-      selectedPayments: updated,
-      receivedAmount: result.receivedAmount,
-      change: result.change,
+      selectedPayments: derived.payments,
+      receivedAmount: derived.totalReceived,
+      change: derived.change,
+      adjustedTotal: derived.adjustedTotal,
+      netAdjustment: derived.netAdjustment,
     ));
     _updateActiveBranch();
   }
@@ -171,48 +222,217 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final updated = List<PaymentMethod>.from(state.selectedPayments);
     updated.removeAt(index);
 
+    // Igual que se conserva el último medio: conservar su monto cobrado.
+    // No resetear a Total venta (eso borraba el Paga con / parcial).
     if (updated.length == 1) {
-      updated[0] = updated[0].copyWith(amount: totalAmount);
-      _paymentDistributionLocked = false;
-    } else {
-      _syncCashAmountsToRemaining(updated, totalAmount);
+      final last = updated[0];
+      final lastAdjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+        last.amount ?? 0.0,
+        last.discount,
+      );
+      if (_isCashMethod(last)) {
+        final keptReceived = last.receivedAmount ?? lastAdjusted;
+        updated[0] = last.copyWith(
+          // Efectivo único: la base del ciclo es el Total venta; el input es
+          // receivedAmount (Paga con).
+          amount: totalAmount,
+          receivedAmount: keptReceived,
+        );
+      }
+      // No-efectivo: se deja `amount` tal cual (parcial o completo).
     }
 
-    final result = calculateChangeAndAmounts(updated, totalAmount);
+    final derived = _derivePaymentTotals(
+      updated,
+      totalAmount,
+      presetCashReceived: false,
+      source: 'removePaymentMethod',
+    );
     emit(state.copyWith(
-      selectedPayments: updated,
-      receivedAmount: result.receivedAmount,
-      change: result.change,
+      selectedPayments: derived.payments,
+      receivedAmount: derived.totalReceived,
+      change: derived.change,
+      adjustedTotal: derived.adjustedTotal,
+      netAdjustment: derived.netAdjustment,
       // Si volvemos a un único método de pago, forzamos a recalcular la sucursal por defecto
       resetActiveBranch: updated.length == 1,
     ));
     _updateActiveBranch();
   }
 
-  void updatePaymentAmount(int index, double amount, double totalAmount) {
+  /// Cambia el medio en [index].
+  /// Precarga la base como al agregar: `Total venta − Σ bases de los demás`.
+  /// Así cheque → tarjeta no arrastra el ajustado viejo (que con otro %
+  /// achicaba la porción y dejaba pendiente).
+  void replacePaymentMethod(
+    int index,
+    PaymentMethod method,
+    double totalAmount,
+  ) {
     if (index >= state.selectedPayments.length) return;
-    // Efectivo no tiene monto editable; su amount es el remanente.
-    if (_isCashMethod(state.selectedPayments[index])) return;
-
-    final updated = List<PaymentMethod>.from(state.selectedPayments);
-    updated[index] = updated[index].copyWith(amount: amount);
-
-    // Si el usuario edita un método secundario, bloquea el auto-balance.
-    if (index > 0) {
-      _paymentDistributionLocked = true;
-    } else if (!_paymentDistributionLocked && updated.length > 1) {
-      // Editar el primero (aún sin tocar el segundo): completa el restante.
-      _rebalanceRemainingAmount(updated, index, totalAmount);
+    final current = state.selectedPayments[index];
+    if (current.id == method.id &&
+        current.description == method.description) {
+      return;
     }
 
-    // Efectivo siempre toma el remanente para el vuelto genérico.
-    _syncCashAmountsToRemaining(updated, totalAmount);
+    var othersBase = 0.0;
+    for (var i = 0; i < state.selectedPayments.length; i++) {
+      if (i == index) continue;
+      othersBase += state.selectedPayments[i].amount ?? 0.0;
+    }
+    final remaining = ApplyPaymentMethodDiscountUseCase.round2(
+      totalAmount - othersBase,
+    );
+    final preloadBase = remaining > 0 ? remaining : 0.0;
 
-    final result = calculateChangeAndAmounts(updated, totalAmount);
+    final updated = List<PaymentMethod>.from(state.selectedPayments);
+    updated[index] = method.copyWith(
+      amount: preloadBase,
+      clearReceivedAmount: true,
+    );
+
+    final derived = _derivePaymentTotals(
+      updated,
+      totalAmount,
+      presetCashReceived: true,
+      source: 'replacePaymentMethod',
+    );
     emit(state.copyWith(
-      selectedPayments: updated,
-      receivedAmount: result.receivedAmount,
-      change: result.change,
+      selectedPayments: derived.payments,
+      receivedAmount: derived.totalReceived,
+      change: derived.change,
+      adjustedTotal: derived.adjustedTotal,
+      netAdjustment: derived.netAdjustment,
+    ));
+    _updateActiveBranch();
+  }
+
+  /// UI multi: el input es el **monto cobrado** (ajustado).
+  /// Se invierte a base (`baseFromAdjusted`) **solo** en este método;
+  /// no redistribuye los demás (flujo por saldo / pendiente).
+  ///
+  /// Efectivo: si [collectedAmount] > ajustado de la base actual, solo
+  /// actualiza "Paga con" (vuelto).
+  ///
+  /// [fillRemainingSlots]: true al perder foco. Cadena de saldo:
+  /// `saldo = Total venta − Σ bases[0..index]` → se escribe en el **siguiente**
+  /// medio (index+1). Si ese tampoco se usa entero y hay un 3º, al blur del 2º
+  /// el saldo pasa al 3º, etc.
+  ///
+  /// Solo llamar con fill en blur (nunca por tecla): si no, el primer dígito
+  /// de 20000 (0,02) deja casi todo el total en el medio siguiente.
+  void updatePaymentCollectedAmount(
+    int index,
+    double collectedAmount,
+    double totalAmount, {
+    bool fillRemainingSlots = false,
+  }) {
+    if (index >= state.selectedPayments.length) return;
+
+    final updated = List<PaymentMethod>.from(state.selectedPayments);
+    final pm = updated[index];
+    final isCash = _isCashMethod(pm);
+    final collected = collectedAmount < 0 ? 0.0 : collectedAmount;
+    final currentBase = pm.amount ?? 0.0;
+    final currentAdjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+      currentBase,
+      pm.discount,
+    );
+
+    // Evita glitch de miles (38.244 → 38,24 / 39.896 → 39,89) por parseo.
+    if (currentAdjusted > 100 &&
+        collected > 0.009 &&
+        collected < currentAdjusted / 50 &&
+        (collected * 1000 - currentAdjusted).abs() < currentAdjusted * 0.05) {
+      return;
+    }
+
+    // Efectivo multi: monto mayor al a pagar → solo recibido / vuelto.
+    // (No reescribe el saldo de los siguientes medios.)
+    if (isCash &&
+        updated.length > 1 &&
+        currentBase > 0 &&
+        collected > currentAdjusted + 0.009) {
+      updatePaymentReceivedAmount(index, collected, totalAmount);
+      return;
+    }
+
+    final base = ApplyPaymentMethodDiscountUseCase.baseFromAdjusted(
+      collected,
+      pm.discount,
+    );
+    updated[index] = pm.copyWith(
+      amount: base,
+      receivedAmount: isCash ? collected : null,
+      clearReceivedAmount: !isCash,
+    );
+
+    if (updated.length == 1 && isCash) {
+      // Un solo medio efectivo: la base es siempre el Total venta.
+      updated[0] = updated[0].copyWith(amount: totalAmount);
+    }
+
+    if (fillRemainingSlots && updated.length > 1 && index + 1 < updated.length) {
+      var sumThrough = 0.0;
+      for (var j = 0; j <= index; j++) {
+        sumThrough += updated[j].amount ?? 0.0;
+      }
+      final remaining = ApplyPaymentMethodDiscountUseCase.round2(
+        totalAmount - sumThrough,
+      );
+      // Siguiente medio = saldo. Los posteriores quedan en 0 (pendiente /
+      // precarga al agregar o al blur del siguiente).
+      updated[index + 1] = updated[index + 1].copyWith(
+        amount: remaining > 0 ? remaining : 0.0,
+        clearReceivedAmount: true,
+      );
+      for (var j = index + 2; j < updated.length; j++) {
+        updated[j] = updated[j].copyWith(
+          amount: 0.0,
+          clearReceivedAmount: true,
+        );
+      }
+    }
+
+    final derived = _derivePaymentTotals(
+      updated,
+      totalAmount,
+      presetCashReceived: true,
+      source: fillRemainingSlots
+          ? 'updatePaymentCollectedAmount+saldo'
+          : 'updatePaymentCollectedAmount',
+    );
+    emit(state.copyWith(
+      selectedPayments: derived.payments,
+      receivedAmount: derived.totalReceived,
+      change: derived.change,
+      adjustedTotal: derived.adjustedTotal,
+      netAdjustment: derived.netAdjustment,
+    ));
+  }
+
+  /// Compat: trata [amount] como porción base (legado / tests).
+  /// Solo actualiza el índice editado; no redistribuye.
+  void updatePaymentAmount(int index, double amount, double totalAmount) {
+    if (index >= state.selectedPayments.length) return;
+
+    final updated = List<PaymentMethod>.from(state.selectedPayments);
+    final clamped = amount < 0 ? 0.0 : amount;
+    updated[index] = updated[index].copyWith(amount: clamped);
+
+    final derived = _derivePaymentTotals(
+      updated,
+      totalAmount,
+      presetCashReceived: true,
+      source: 'updatePaymentAmount',
+    );
+    emit(state.copyWith(
+      selectedPayments: derived.payments,
+      receivedAmount: derived.totalReceived,
+      change: derived.change,
+      adjustedTotal: derived.adjustedTotal,
+      netAdjustment: derived.netAdjustment,
     ));
   }
 
@@ -223,18 +443,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final pm = updated[index];
     final isCash = _isCashMethod(pm);
 
-    // En un solo método (efectivo), el amount sigue al recibido (tope = total)
-    // para que al agregar otro método la precarga del restante funcione.
-    // Con varios métodos, el amount de efectivo es el remanente (no el recibido).
-    double? newAmount = pm.amount;
-    if (isCash && updated.length == 1) {
-      if (receivedAmount == null) {
-        newAmount = 0.0;
-      } else {
-        newAmount =
-            receivedAmount < totalAmount ? receivedAmount : totalAmount;
-      }
-    }
+    // Efectivo único: amount siempre es el Total venta; "Paga con" es independiente.
+    final double? newAmount =
+        isCash && updated.length == 1 ? totalAmount : pm.amount;
 
     updated[index] = updated[index].copyWith(
       amount: newAmount,
@@ -242,15 +453,19 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       clearReceivedAmount: receivedAmount == null,
     );
 
-    if (isCash && updated.length > 1) {
-      _syncCashAmountsToRemaining(updated, totalAmount);
-    }
-
-    final result = calculateChangeAndAmounts(updated, totalAmount);
+    // Respetar el Paga con editado: no re-presetear efectivo.
+    final derived = _derivePaymentTotals(
+      updated,
+      totalAmount,
+      presetCashReceived: false,
+      source: 'updatePaymentReceivedAmount',
+    );
     emit(state.copyWith(
-      selectedPayments: updated,
-      receivedAmount: result.receivedAmount,
-      change: result.change,
+      selectedPayments: derived.payments,
+      receivedAmount: derived.totalReceived,
+      change: derived.change,
+      adjustedTotal: derived.adjustedTotal,
+      netAdjustment: derived.netAdjustment,
     ));
   }
 
@@ -264,59 +479,21 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     ));
   }
 
-  bool _isCashMethod(PaymentMethod pm) {
-    return pm.description.toLowerCase().contains('efectivo') ||
-        pm.shortDescription.toLowerCase().contains('efectivo');
-  }
+  bool _isCashMethod(PaymentMethod pm) =>
+      RunPaymentMethodCycleUseCase.isCashMethod(pm);
 
-  /// Efectivo no edita "monto a pagar": su amount es siempre el remanente
-  /// respecto de los demás métodos, para calcular vuelto = paga con − amount.
-  void _syncCashAmountsToRemaining(
-      List<PaymentMethod> updated, double totalAmount) {
-    if (updated.length <= 1) return;
-
-    double nonCashSum = 0.0;
-    final cashIndexes = <int>[];
-    for (int i = 0; i < updated.length; i++) {
-      if (_isCashMethod(updated[i])) {
-        cashIndexes.add(i);
-      } else {
-        nonCashSum += updated[i].amount ?? 0.0;
-      }
-    }
-    if (cashIndexes.isEmpty) return;
-
-    double remaining =
-        double.parse((totalAmount - nonCashSum).toStringAsFixed(2));
-    if (remaining < 0.0) remaining = 0.0;
-
-    for (int k = 0; k < cashIndexes.length; k++) {
-      final i = cashIndexes[k];
-      final amount = k == 0 ? remaining : 0.0;
-      updated[i] = updated[i].copyWith(amount: amount);
-    }
-  }
-
-  void _rebalanceRemainingAmount(
-      List<PaymentMethod> updated, int sourceIndex, double totalAmount) {
-    if (updated.length <= 1) return;
-
-    final targetIndex = (sourceIndex + 1) % updated.length;
-    // Si el destino es efectivo, _syncCashAmountsToRemaining lo ajusta después.
-    if (_isCashMethod(updated[targetIndex])) return;
-
-    double sumOthers = 0.0;
-    for (int j = 0; j < updated.length; j++) {
-      if (j != targetIndex) {
-        sumOthers += updated[j].amount ?? 0.0;
-      }
-    }
-    double remaining = totalAmount - sumOthers;
-    if (remaining < 0.0) remaining = 0.0;
-
-    final targetPm = updated[targetIndex];
-    updated[targetIndex] = targetPm.copyWith(
-      amount: double.parse(remaining.toStringAsFixed(2)),
+  /// Corre el ciclo por método (1 o N) y agrega totales / vuelto.
+  PaymentMethodsCycleBatchResult _derivePaymentTotals(
+    List<PaymentMethod> payments,
+    double baseTotal, {
+    bool presetCashReceived = false,
+    String? source,
+  }) {
+    return const RunPaymentMethodCycleUseCase()(
+      payments: payments,
+      saleBaseTotal: baseTotal,
+      presetCashReceived: presetCashReceived,
+      source: source,
     );
   }
 
@@ -332,6 +509,8 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         vatPerceptionAmount: 0.0,
         internalTaxAmount: 0.0,
         totalAmount: 0.0,
+        adjustedTotal: 0.0,
+        netAdjustment: 0.0,
       ));
       return;
     }
@@ -358,8 +537,15 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
           updatedPayments[0].copyWith(amount: taxResult.totalAmount);
     }
 
-    final result =
-        calculateChangeAndAmounts(updatedPayments, taxResult.totalAmount);
+    final needsCashPreset = updatedPayments.any(
+      (pm) => _isCashMethod(pm) && pm.receivedAmount == null,
+    );
+    final derived = _derivePaymentTotals(
+      updatedPayments,
+      taxResult.totalAmount,
+      presetCashReceived: needsCashPreset,
+      source: 'calculateTaxes',
+    );
 
     emit(state.copyWith(
       isLoading: false,
@@ -367,9 +553,11 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       vatPerceptionAmount: taxResult.vatPerceptionAmount,
       internalTaxAmount: taxResult.internalTaxAmount,
       totalAmount: taxResult.totalAmount,
-      selectedPayments: updatedPayments,
-      receivedAmount: result.receivedAmount,
-      change: result.change,
+      selectedPayments: derived.payments,
+      receivedAmount: derived.totalReceived,
+      change: derived.change,
+      adjustedTotal: derived.adjustedTotal,
+      netAdjustment: derived.netAdjustment,
     ));
     _updateActiveBranch();
   }
@@ -390,6 +578,20 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final selectedClient =
         clientsState is ClientsLoaded ? clientsState.selectedClient : null;
 
+    final payments = state.selectedPayments.isNotEmpty
+        ? state.selectedPayments
+        : (fallbackPaymentMethod != null ? [fallbackPaymentMethod] : null);
+
+    final derived = _derivePaymentTotals(
+      payments ?? const <PaymentMethod>[],
+      state.totalAmount,
+      source: 'buildProcessSaleEvent',
+    );
+    final adjustedPayments = payments == null
+        ? null
+        : const ApplyPaymentMethodDiscountUseCase()
+            .toAdjustedPaymentMethods(derived.adjustment);
+
     final event = ProcessSale(
       items: items,
       logItems: logItems,
@@ -397,14 +599,17 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       totalIva: totalIva,
       subtotal: subtotal,
       client: selectedClient,
-      paymentMethod: state.selectedPayments.isNotEmpty
-          ? state.selectedPayments.first
+      paymentMethod: adjustedPayments?.isNotEmpty == true
+          ? adjustedPayments!.first
           : fallbackPaymentMethod,
-      paymentMethods:
-          state.selectedPayments.isNotEmpty ? state.selectedPayments : null,
+      paymentMethods: adjustedPayments,
       receivedAmount: state.receivedAmount,
       change: state.change,
       branchId: state.activeBranchId,
+      baseTotal: state.totalAmount,
+      adjustedTotal: derived.adjustedTotal,
+      paymentAdjustmentNet: derived.netAdjustment,
+      paymentAdjustmentDisplayMode: kPaymentAdjustmentDisplayMode,
     );
     ConfirmSaleFlowLog.step(
       'map_process_sale_event_done',
@@ -414,7 +619,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
           'clientId=${selectedClient?.id} '
           'payments=${event.paymentMethods?.length ?? 0} '
           'received=${state.receivedAmount} change=${state.change} '
-          'branchId=${state.activeBranchId}',
+          'baseTotal=${event.baseTotal} adjustedTotal=${event.adjustedTotal} '
+          'netAdj=${event.paymentAdjustmentNet} '
+          'branchId=${event.branchId}',
     );
     return event;
   }

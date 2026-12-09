@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/run_payment_method_cycle_usecase.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/checkout_confirmation/payment_method_details_controllers.dart';
 
 IconData getPaymentMethodIcon(String description, String shortDescription) {
@@ -42,31 +43,34 @@ class ChangeAndAmountsResult {
   ChangeAndAmountsResult({required this.receivedAmount, required this.change});
 }
 
+/// Agrega recibido/vuelto corriendo el mismo ciclo por método (1 = N).
+///
+/// [chargeTotal] se mantiene por compatibilidad de call-sites; el total a
+/// cobrar lo determina el ciclo (`sum(adjusted)`).
 ChangeAndAmountsResult calculateChangeAndAmounts(
-    List<PaymentMethod> selectedPayments, double totalAmount) {
-  double totalReceived = 0.0;
-
-  for (final pm in selectedPayments) {
-    final isCash = pm.description.toLowerCase().contains('efectivo') ||
-        pm.shortDescription.toLowerCase().contains('efectivo');
-    final amount = pm.amount ?? 0.0;
-
-    // Efectivo aporta lo recibido ("Paga con"); el resto aporta su monto.
-    if (isCash) {
-      totalReceived += pm.receivedAmount ?? amount;
-    } else {
-      totalReceived += amount;
-    }
+  List<PaymentMethod> selectedPayments,
+  double totalAmount, {
+  double? chargeTotal,
+}) {
+  final batch = const RunPaymentMethodCycleUseCase()(
+    payments: selectedPayments,
+    saleBaseTotal: totalAmount,
+    presetCashReceived: false,
+  );
+  // Prefer cycle-derived change; if a legacy chargeTotal differs, still
+  // compute change against that target for callers that pass it.
+  if (chargeTotal != null) {
+    final raw = double.parse(
+      (batch.totalReceived - chargeTotal).toStringAsFixed(2),
+    );
+    return ChangeAndAmountsResult(
+      receivedAmount: batch.totalReceived,
+      change: raw > 0 ? raw : 0.0,
+    );
   }
-
-  // Vuelto genérico: lo recibido de más respecto del total de la venta.
-  final rawChange =
-      double.parse((totalReceived - totalAmount).toStringAsFixed(2));
-  final totalChange = rawChange > 0 ? rawChange : 0.0;
-
   return ChangeAndAmountsResult(
-    receivedAmount: totalReceived,
-    change: totalChange,
+    receivedAmount: batch.totalReceived,
+    change: batch.change,
   );
 }
 

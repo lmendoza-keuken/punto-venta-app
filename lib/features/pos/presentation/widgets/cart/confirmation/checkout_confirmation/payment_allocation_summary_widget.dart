@@ -3,6 +3,8 @@ import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
 import 'package:punto_venta_app/core/utils/extensions.dart';
 
+/// Resumen multi debajo del contenedor Total a cobrar:
+/// asignado, pendiente y vuelto (sin duplicar Total venta / Total a cobrar).
 class PaymentAllocationSummaryWidget extends StatelessWidget {
   final double totalAmount;
   final double totalAllocated;
@@ -17,6 +19,19 @@ class PaymentAllocationSummaryWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pendingBase = double.parse(
+      (totalAmount - totalAllocated).toStringAsFixed(2),
+    );
+    final overBy = double.parse(
+      (totalAllocated - totalAmount).toStringAsFixed(2),
+    );
+    final hasPending = pendingBase > 0.009;
+    final excessAsChange =
+        change != null && change! > 0.009 && overBy > 0.009;
+    final assignedOk = double.parse(totalAllocated.toStringAsFixed(2)) ==
+            double.parse(totalAmount.toStringAsFixed(2)) ||
+        excessAsChange;
+
     return Container(
       padding: const EdgeInsets.all(AppDimensions.paddingM),
       decoration: BoxDecoration(
@@ -29,33 +44,38 @@ class PaymentAllocationSummaryWidget extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Total Venta:',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-              Text(
-                totalAmount.formatToCurrency(),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ],
-          ),
-          const Divider(),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
               const Text('Total Asignado:'),
               Text(
                 totalAllocated.formatToCurrency(),
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: double.parse(totalAllocated.toStringAsFixed(2)) ==
-                          double.parse(totalAmount.toStringAsFixed(2))
-                      ? AppColors.success
-                      : AppColors.error,
+                  color: assignedOk ? AppColors.success : AppColors.error,
                 ),
               ),
             ],
           ),
+          if (hasPending) ...[
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Pendiente a cobrar:',
+                  style: TextStyle(
+                    color: AppColors.error,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                Text(
+                  pendingBase.formatToCurrency(),
+                  style: const TextStyle(
+                    color: AppColors.error,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ],
           if (change != null && change! > 0) ...[
             const SizedBox(height: 8),
             Row(

@@ -230,6 +230,9 @@ PaymentMethod? _paymentMethodFromJson(Map<String, dynamic>? json) {
     details: json['details'] != null
         ? PaymentMethodDetails.fromJson(json['details'] as Map<String, dynamic>)
         : null,
+    discount: json['discount'] != null
+        ? (json['discount'] as num).toDouble()
+        : null,
   );
 }
 
@@ -245,6 +248,7 @@ Map<String, dynamic>? _paymentMethodToJson(PaymentMethod? paymentMethod) {
       'received_amount': paymentMethod.receivedAmount,
     if (paymentMethod.details != null)
       'details': paymentMethod.details!.toJson(),
+    if (paymentMethod.discount != null) 'discount': paymentMethod.discount,
   };
 }
 
@@ -266,6 +270,9 @@ List<PaymentMethod>? _paymentMethodsFromJson(List<dynamic>? json) {
                 ? PaymentMethodDetails.fromJson(
                     item['details'] as Map<String, dynamic>)
                 : null,
+            discount: item['discount'] != null
+                ? (item['discount'] as num).toDouble()
+                : null,
           ))
       .toList();
 }
@@ -282,6 +289,7 @@ List<Map<String, dynamic>>? _paymentMethodsToJson(
             if (pm.amount != null) 'amount': pm.amount,
             if (pm.receivedAmount != null) 'received_amount': pm.receivedAmount,
             if (pm.details != null) 'details': pm.details!.toJson(),
+            if (pm.discount != null) 'discount': pm.discount,
           })
       .toList();
 }

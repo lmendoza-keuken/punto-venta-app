@@ -10,6 +10,7 @@ abstract class PaymentMethodRequestModel with _$PaymentMethodRequestModel {
   const factory PaymentMethodRequestModel({
     @JsonKey(name: 'id') int? id,
     @JsonKey(name: 'amount') double? amount,
+    @JsonKey(name: 'discount') double? discount,
     @JsonKey(name: 'details') PaymentMethodDetailRequest? details,
   }) = _PaymentMethodRequestModel;
 

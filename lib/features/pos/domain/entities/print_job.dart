@@ -5,6 +5,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/cart_log_entry.dart
 import 'package:punto_venta_app/features/pos/domain/entities/client.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/fiscal_issuer_data.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 class PrintJob {
   final String? ticketId;
@@ -44,6 +45,14 @@ class PrintJob {
   final String? caeDueDate;
   final String? caeQrCode;
 
+  /// Sale total before payment-method discount/surcharge.
+  final double? baseTotal;
+
+  /// `total - baseTotal` when payment adjustments apply (positive = surcharge).
+  final double paymentAdjustmentNet;
+
+  final PaymentAdjustmentDisplayMode paymentAdjustmentDisplayMode;
+
   const PrintJob({
     required this.items,
     required this.logItems,
@@ -80,5 +89,20 @@ class PrintJob {
     this.cae,
     this.caeDueDate,
     this.caeQrCode,
+    this.baseTotal,
+    this.paymentAdjustmentNet = 0.0,
+    this.paymentAdjustmentDisplayMode = PaymentAdjustmentDisplayMode.footer,
   });
+
+  double get effectiveBaseTotal => baseTotal ?? total;
+
+  double get netFactor {
+    final base = effectiveBaseTotal;
+    if (base == 0) return 1.0;
+    return total / base;
+  }
+
+  bool get hasPaymentSurcharge => paymentAdjustmentNet > 0;
+  bool get hasPaymentDiscount => paymentAdjustmentNet < 0;
+  bool get hasPaymentAdjustment => paymentAdjustmentNet != 0;
 }

@@ -3,6 +3,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/cart_item.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/cart_log_entry.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/client.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 abstract class CheckoutEvent extends Equatable {
   const CheckoutEvent();
@@ -24,6 +25,17 @@ class ProcessSale extends CheckoutEvent {
   final double? change;
   final int? branchId;
 
+  /// Sale total before payment-method discount/surcharge.
+  final double? baseTotal;
+
+  /// Total the customer pays after payment-method adjustments.
+  final double? adjustedTotal;
+
+  /// `adjustedTotal - baseTotal` (positive = net surcharge).
+  final double? paymentAdjustmentNet;
+
+  final PaymentAdjustmentDisplayMode paymentAdjustmentDisplayMode;
+
   const ProcessSale({
     required this.items,
     required this.logItems,
@@ -36,6 +48,10 @@ class ProcessSale extends CheckoutEvent {
     this.receivedAmount,
     this.change,
     this.branchId,
+    this.baseTotal,
+    this.adjustedTotal,
+    this.paymentAdjustmentNet,
+    this.paymentAdjustmentDisplayMode = PaymentAdjustmentDisplayMode.footer,
   });
 
   @override
@@ -51,6 +67,10 @@ class ProcessSale extends CheckoutEvent {
         receivedAmount,
         change,
         branchId,
+        baseTotal,
+        adjustedTotal,
+        paymentAdjustmentNet,
+        paymentAdjustmentDisplayMode,
       ];
 }
 

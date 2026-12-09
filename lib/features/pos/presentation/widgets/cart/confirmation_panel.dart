@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
+import 'package:punto_venta_app/core/utils/extensions.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/mercado_pago_repository.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/pvs_repository.dart';
@@ -17,6 +18,7 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/payment_methods/p
 import 'package:punto_venta_app/features/pos/presentation/bloc/payment_methods/payment_methods_state.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/pvs_qr/pvs_qr_state.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/mercado_pago_qr_utils.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/dispose_confirmation/dispose_confirmation_view.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/return_confirmation/return_confirmation_view.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/ui/ui_bloc.dart';
@@ -42,10 +44,43 @@ class ConfirmationPanel extends StatefulWidget {
   State<ConfirmationPanel> createState() => _ConfirmationPanelState();
 }
 
-class _ConfirmationPanelState extends State<ConfirmationPanel> {
+class _ConfirmationPanelState extends State<ConfirmationPanel>
+    with WidgetsBindingObserver {
   /// Cuando no es null, el panel muestra el paso de cobro QR en lugar del form.
   _MpQrStep? _mpQrStep;
   _PvsQrStep? _pvsQrStep;
+
+  /// Scaffold con resizeToAvoidBottomInset deja viewInsets en 0 en el body;
+  /// leemos el View real y escuchamos métricas del teclado.
+  bool _keyboardOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncKeyboardOpen());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeMetrics() {
+    _syncKeyboardOpen();
+  }
+
+  void _syncKeyboardOpen() {
+    if (!mounted) return;
+    // Physical px → logical; bypass MediaQuery del Scaffold.
+    final view = View.of(context);
+    final open = view.viewInsets.bottom / view.devicePixelRatio > 0;
+    if (open != _keyboardOpen) {
+      setState(() => _keyboardOpen = open);
+    }
+  }
 
   String _titleForMode(CartMode mode) {
     switch (mode) {
@@ -282,7 +317,7 @@ class _ConfirmationPanelState extends State<ConfirmationPanel> {
                                     ),
                                   ),
                       ),
-                      if (!showingQr)
+                      if (!showingQr && !_keyboardOpen)
                         _buildFooter(
                           context,
                           cartMode: cartMode,
@@ -424,6 +459,12 @@ class _ConfirmationPanelState extends State<ConfirmationPanel> {
     required bool isProcessing,
     required CheckoutConfirmationState confirmationState,
   }) {
+    final shortfall = cartMode == CartMode.sale
+        ? confirmationState.confirmShortfall
+        : 0.0;
+    final canConfirm =
+        !isProcessing && confirmationState.isValid(cartMode);
+
     return Container(
       padding: const EdgeInsets.symmetric(
         horizontal: AppDimensions.paddingL,
@@ -434,74 +475,112 @@ class _ConfirmationPanelState extends State<ConfirmationPanel> {
           top: BorderSide(color: Colors.grey.shade200),
         ),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            flex: 1,
-            child: SizedBox(
-              height: AppDimensions.buttonHeightM,
-              child: ElevatedButton(
-                onPressed: isProcessing ||
-                        !confirmationState.isValid(cartMode)
-                    ? null
-                    : () {
-                        switch (cartMode) {
-                          case CartMode.returnMode:
-                            _confirmReturn(context);
-                          case CartMode.disposeMode:
-                            _confirmDispose(context);
-                          case CartMode.sale:
-                            _confirmSale(context);
-                        }
-                      },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: _confirmColor(cartMode),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+          if (shortfall > 0.009) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: AppColors.warning.withValues(alpha: 0.3),
                 ),
-                child: isProcessing
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : const Text(
-                        'Confirmar',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.warning,
+                    size: 18,
+                    color: AppColors.warning,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Falta: ${shortfall.formatToCurrency()}',
+                      style: const TextStyle(
+                        color: AppColors.warning,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
                       ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-          const SizedBox(width: AppDimensions.paddingM),
-          Expanded(
-            flex: 1,
-            child: SizedBox(
-              height: AppDimensions.buttonHeightM,
-              child: ElevatedButton(
-                onPressed: isProcessing ? null : _handleClose,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.error,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                child: const Text(
-                  'Cancelar',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+            const SizedBox(height: 10),
+          ],
+          Row(
+            children: [
+              Expanded(
+                flex: 1,
+                child: SizedBox(
+                  height: AppDimensions.buttonHeightM,
+                  child: ElevatedButton(
+                    onPressed: !canConfirm
+                        ? null
+                        : () {
+                            switch (cartMode) {
+                              case CartMode.returnMode:
+                                _confirmReturn(context);
+                              case CartMode.disposeMode:
+                                _confirmDispose(context);
+                              case CartMode.sale:
+                                _confirmSale(context);
+                            }
+                          },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _confirmColor(cartMode),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: isProcessing
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              valueColor:
+                                  AlwaysStoppedAnimation<Color>(Colors.white),
+                            ),
+                          )
+                        : const Text(
+                            'Confirmar',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
                   ),
                 ),
               ),
-            ),
+              const SizedBox(width: AppDimensions.paddingM),
+              Expanded(
+                flex: 1,
+                child: SizedBox(
+                  height: AppDimensions.buttonHeightM,
+                  child: ElevatedButton(
+                    onPressed: isProcessing ? null : _handleClose,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.error,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      'Cancelar',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -553,7 +632,10 @@ class _ConfirmationPanelState extends State<ConfirmationPanel> {
         return;
       }
 
-      final amount = mpPayment.amount ?? 0.0;
+      final amount = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+        mpPayment.amount ?? 0.0,
+        mpPayment.discount,
+      );
       if (amount <= 0) {
         ConfirmSaleFlowLog.fail('mp_amount_invalid');
         if (!context.mounted) return;
@@ -581,7 +663,10 @@ class _ConfirmationPanelState extends State<ConfirmationPanel> {
         'pvs_qr_precheck',
         detail: 'paymentId=${pvsPayment.id} amount=${pvsPayment.amount}',
       );
-      final amount = pvsPayment.amount ?? 0.0;
+      final amount = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+        pvsPayment.amount ?? 0.0,
+        pvsPayment.discount,
+      );
       if (amount <= 0) {
         ConfirmSaleFlowLog.fail('pvs_amount_invalid');
         if (!context.mounted) return;

@@ -26,6 +26,7 @@ import 'package:punto_venta_app/features/pos/data/models/partial_return_request_
 import 'package:punto_venta_app/features/pos/data/models/stock_dispose_request_model.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/process_stock_dispose_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/calculate_order_taxes_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
 import 'package:punto_venta_app/features/app_update/domain/entities/update_check_result.dart';
 import 'package:punto_venta_app/features/app_update/domain/usecases/track_comprobante_and_maybe_check_update_usecase.dart';
 
@@ -157,25 +158,65 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
       final currentTicketId =
           sharedPreferences.getString('current_ticket_id') ?? const Uuid().v4();
 
+      final saleBaseTotal = event.baseTotal ?? totalWithIibb;
+      final saleAdjustedTotal = event.adjustedTotal ?? totalWithIibb;
+      final saleNetAdjustment = event.paymentAdjustmentNet ??
+          double.parse(
+              (saleAdjustedTotal - saleBaseTotal).toStringAsFixed(2));
+
+      // Desc. o recargo neto: mismos impuestos reescalados que los precios.
+      final taxFactor = ApplyPaymentMethodDiscountUseCase.surchargeTaxFactor(
+        baseTotal: saleBaseTotal,
+        adjustedTotal: saleAdjustedTotal,
+        netAdjustment: saleNetAdjustment,
+      );
+      final printTotalTax = ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+        event.totalIva,
+        taxFactor,
+      );
+      final printIibb = ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+        iibbAmount,
+        taxFactor,
+      );
+      final printVatPerception =
+          ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+        vatPerceptionAmount,
+        taxFactor,
+      );
+      final printVatByRate =
+          ApplyPaymentMethodDiscountUseCase.scaleTaxBreakdown(
+        vatPerceptionByRate,
+        taxFactor,
+      );
+      final printInternalTax =
+          ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+        internalTaxAmount,
+        taxFactor,
+      );
+
       ConfirmSaleFlowLog.step(
         'build_temp_print_job',
-        detail: 'ticketId=$currentTicketId template=$templateType',
+        detail:
+            'ticketId=$currentTicketId template=$templateType '
+            'baseTotal=$saleBaseTotal adjustedTotal=$saleAdjustedTotal '
+            'netAdj=$saleNetAdjustment taxFactor=$taxFactor '
+            'iva=$printTotalTax iibb=$printIibb',
       );
       // Crear PrintJob (sin ticketId definitivo)
       final tempPrintJob = PrintJob(
         ticketId: currentTicketId,
         items: event.items,
         logItems: event.logItems,
-        total: totalWithIibb,
+        total: saleAdjustedTotal,
         clientName: event.client?.name,
         client: event.client,
         priceListId: priceList,
-        totalTax: event.totalIva,
-        iibbTax: iibbAmount,
+        totalTax: printTotalTax,
+        iibbTax: printIibb,
         iibbTaxPercentage: iibbPercentage,
-        vatPerception: vatPerceptionAmount,
-        vatPerceptionByRate: vatPerceptionByRate,
-        internalTax: internalTaxAmount,
+        vatPerception: printVatPerception,
+        vatPerceptionByRate: printVatByRate,
+        internalTax: printInternalTax,
         internalTaxRate: internalTaxRate,
         paymentMethod: event.paymentMethod,
         paymentMethods: event.paymentMethods,
@@ -189,6 +230,9 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
         branchNumber: branchNumber,
         branchId: branchIdToUse,
         templateType: templateType,
+        baseTotal: saleBaseTotal,
+        paymentAdjustmentNet: saleNetAdjustment,
+        paymentAdjustmentDisplayMode: event.paymentAdjustmentDisplayMode,
       );
 
       ConfirmSaleFlowLog.step('send_invoice_start');
@@ -226,16 +270,16 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
         ticketId: ticketId,
         items: event.items,
         logItems: event.logItems,
-        total: totalWithIibb,
+        total: saleAdjustedTotal,
         clientName: event.client?.name,
         client: event.client,
         priceListId: priceList,
-        totalTax: event.totalIva,
-        iibbTax: iibbAmount,
+        totalTax: printTotalTax,
+        iibbTax: printIibb,
         iibbTaxPercentage: iibbPercentage,
-        vatPerception: vatPerceptionAmount,
-        vatPerceptionByRate: vatPerceptionByRate,
-        internalTax: internalTaxAmount,
+        vatPerception: printVatPerception,
+        vatPerceptionByRate: printVatByRate,
+        internalTax: printInternalTax,
         internalTaxRate: internalTaxRate,
         paymentMethod: event.paymentMethod,
         paymentMethods: event.paymentMethods,
@@ -255,6 +299,9 @@ class CheckoutBloc extends Bloc<CheckoutEvent, CheckoutState> {
         cae: cae,
         caeDueDate: caeDueDate,
         caeQrCode: caeQrCode,
+        baseTotal: saleBaseTotal,
+        paymentAdjustmentNet: saleNetAdjustment,
+        paymentAdjustmentDisplayMode: event.paymentAdjustmentDisplayMode,
       );
 
       ConfirmSaleFlowLog.step('clear_local_completed_orders_cache');

@@ -371,6 +371,7 @@ class InvoicePayload {
         return PaymentMethodRequestModel(
           id: pm.id,
           amount: pm.amount,
+          discount: pm.discount,
           details: pm.details != null
               ? PaymentMethodDetailRequest(
                   accountOwner: pm.details!.accountOwner,

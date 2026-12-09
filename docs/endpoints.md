@@ -58,6 +58,8 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | GET | `tickets/` | `CompletedOrdersService` — `completed_orders_remote_datasource.dart` |
 | GET | `tickets/{id}` | idem |
 
+`POST tickets/` paymentMethods: cada ítem envía `id`, `amount` (**monto ajustado** tras `discount` del método), `discount` (% con signo: `>0` descuento, `<0` sobrecargo) y `details` opcionales. El `total` del payload es la **suma ajustada** a cobrar.
+
 ### Returns
 
 | Method | Path | Service / file |
@@ -110,6 +112,8 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | GET | `payment_methods/` | `PaymentMethodService` — `payment_method_remote_datasource.dart` |
 | GET | `configuration/payment_methods/` | idem |
 | PUT | `configuration/payment_methods/` | idem |
+
+`GET payment_methods/` incluye `discount` (double?, % con signo). Front: `PaymentMethodModel` / entidad `PaymentMethod`.
 
 ### Ticket config / clients / suppliers / taxes
 

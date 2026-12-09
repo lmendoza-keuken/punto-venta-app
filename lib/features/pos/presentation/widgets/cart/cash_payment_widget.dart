@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/constants/app_dimensions.dart';
 import 'package:punto_venta_app/core/utils/extensions.dart';
 
 class CashPaymentWidget extends StatefulWidget {
+  /// Monto a cobrar (ajustado). Se usa para Cambio / Falta / Monto exacto.
   final double totalAmount;
+
+  /// Valor inicial de "Paga con". Si es null, usa [totalAmount].
+  final double? initialReceivedAmount;
+
+  /// Descuento del medio (solo efectivo único). Si el vuelto lo cubre,
+  /// se muestra el subtítulo bajo Cambio.
+  final double? paymentMethodDiscountAmount;
+
   final ValueChanged<double?> onAmountChanged;
   final ValueChanged<double?> onChangeCalculated;
   final bool showTotalAmount;
@@ -16,6 +24,8 @@ class CashPaymentWidget extends StatefulWidget {
     required this.totalAmount,
     required this.onAmountChanged,
     required this.onChangeCalculated,
+    this.initialReceivedAmount,
+    this.paymentMethodDiscountAmount,
     this.showTotalAmount = false,
   });
 
@@ -25,27 +35,77 @@ class CashPaymentWidget extends StatefulWidget {
 
 class _CashPaymentWidgetState extends State<CashPaymentWidget> {
   late TextEditingController _amountController;
+  late FocusNode _focusNode;
+  final _formatter = NumberFormat('#,##0.00', 'es_AR');
   double _change = 0.0;
+  bool _suppressNotify = false;
+
+  double get _initialReceived =>
+      widget.initialReceivedAmount ?? widget.totalAmount;
 
   @override
   void initState() {
     super.initState();
-    final formatter = NumberFormat('#,##0.00', 'es_AR');
+    _focusNode = FocusNode();
+    _focusNode.addListener(_onFocusChange);
     _amountController = TextEditingController(
-      text: formatter.format(widget.totalAmount),
+      text: _formatter.format(_initialReceived),
     );
-    _amountController.addListener(_calculateChange);
-    // Calcular el vuelto inicial de forma diferida para evitar llamadas asincronas en initState
-    WidgetsBinding.instance.addPostFrameCallback((_) => _calculateChange());
+    _amountController.addListener(_onTextChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _recalculateChange();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant CashPaymentWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Recalcular vuelto si cambió el total a cobrar.
+    if (oldWidget.totalAmount != widget.totalAmount) {
+      _recalculateChange();
+    }
+    // Sincronizar preset del cubit solo si el cajero no está editando y el
+    // texto actual todavía coincide con el preset anterior (no pisar input).
+    if (_focusNode.hasFocus) return;
+    final nextInitial = widget.initialReceivedAmount;
+    final prevInitial = oldWidget.initialReceivedAmount;
+    if (nextInitial == null || nextInitial == prevInitial) return;
+
+    final current = _amountController.text.parseFormattedDouble();
+    final prevPreset = prevInitial ?? oldWidget.totalAmount;
+    final stillOnPrevPreset =
+        current != null && (current - prevPreset).abs() < 0.001;
+    if (!stillOnPrevPreset) return;
+
+    _suppressNotify = true;
+    _amountController.text = _formatter.format(nextInitial);
+    _suppressNotify = false;
+    _recalculateChange();
   }
 
   @override
   void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _focusNode.dispose();
+    _amountController.removeListener(_onTextChanged);
     _amountController.dispose();
     super.dispose();
   }
 
-  void _calculateChange() {
+  void _onFocusChange() {
+    if (!_focusNode.hasFocus) {
+      _recalculateChange();
+    }
+  }
+
+  void _onTextChanged() {
+    if (_suppressNotify) return;
+    // Key del padre es estable: notificar al cubit no recrea este State ni cierra el teclado.
+    _recalculateChange();
+  }
+
+  void _recalculateChange() {
     final text = _amountController.text.trim();
     final enteredAmount = text.parseFormattedDouble();
 
@@ -56,12 +116,20 @@ class _CashPaymentWidgetState extends State<CashPaymentWidget> {
       changeValue = calculated > 0 ? calculated : 0.0;
     }
 
-    setState(() {
-      _change = enteredAmount == null ? 0.0 : changeValue;
-    });
+    if (mounted) {
+      setState(() {
+        _change = enteredAmount == null ? 0.0 : changeValue;
+      });
+    }
 
     widget.onAmountChanged(enteredAmount);
     widget.onChangeCalculated(enteredAmount == null ? null : changeValue);
+  }
+
+  bool get _showDiscountHint {
+    final discount = widget.paymentMethodDiscountAmount;
+    if (discount == null || discount <= 0 || _change <= 0) return false;
+    return _change + 0.001 >= discount;
   }
 
   @override
@@ -71,7 +139,6 @@ class _CashPaymentWidgetState extends State<CashPaymentWidget> {
       children: [
         if (widget.showTotalAmount) ...[
           const SizedBox(height: 12),
-          // Total a cobrar
           Container(
             padding: const EdgeInsets.all(AppDimensions.paddingM),
             decoration: BoxDecoration(
@@ -104,8 +171,6 @@ class _CashPaymentWidgetState extends State<CashPaymentWidget> {
           const SizedBox(height: 16),
         ] else
           const SizedBox(height: 12),
-
-        // Paga con
         Text(
           'Paga con:',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -116,10 +181,14 @@ class _CashPaymentWidgetState extends State<CashPaymentWidget> {
         const SizedBox(height: 8),
         TextFormField(
           controller: _amountController,
+          focusNode: _focusNode,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           textInputAction: TextInputAction.done,
           inputFormatters: [CurrencyInputFormatter()],
-          onFieldSubmitted: (_) => FocusScope.of(context).unfocus(),
+          onFieldSubmitted: (_) {
+            _recalculateChange();
+            FocusScope.of(context).unfocus();
+          },
           decoration: InputDecoration(
             prefixIcon: const Icon(
               Icons.attach_money,
@@ -135,16 +204,8 @@ class _CashPaymentWidgetState extends State<CashPaymentWidget> {
             ),
           ),
           style: const TextStyle(fontSize: 16),
-          onTap: () {
-            _amountController.selection = TextSelection(
-              baseOffset: 0,
-              extentOffset: _amountController.text.length,
-            );
-          },
         ),
         const SizedBox(height: 16),
-
-        // Vuelto
         Container(
           padding: const EdgeInsets.all(AppDimensions.paddingM),
           decoration: BoxDecoration(
@@ -158,39 +219,53 @@ class _CashPaymentWidgetState extends State<CashPaymentWidget> {
                   : Colors.grey.withValues(alpha: 0.2),
             ),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Icon(
-                    Icons.receipt,
-                    color: _change > 0 ? AppColors.success : Colors.grey,
-                    size: 20,
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.receipt,
+                        color: _change > 0 ? AppColors.success : Colors.grey,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Cambio:',
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w500,
+                                  color: _change > 0 ? null : Colors.grey,
+                                ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
                   Text(
-                    'Cambio:',
+                    _change.formatToCurrency(),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                          color: _change > 0 ? null : Colors.grey,
+                          fontWeight: FontWeight.bold,
+                          color: _change > 0 ? AppColors.success : Colors.grey,
+                          fontSize: 18,
                         ),
                   ),
                 ],
               ),
-              Text(
-                _change.formatToCurrency(),
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: _change > 0 ? AppColors.success : Colors.grey,
-                      fontSize: 18,
-                    ),
-              ),
+              if (_showDiscountHint) ...[
+                const SizedBox(height: 6),
+                Text(
+                  'Incluye descuento del medio de pago',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.success,
+                        fontWeight: FontWeight.w500,
+                      ),
+                ),
+              ],
             ],
           ),
         ),
-
-        // Indicador de estado
         if (_amountController.text.isNotEmpty) ...[
           const SizedBox(height: 12),
           _buildStatusIndicator(),

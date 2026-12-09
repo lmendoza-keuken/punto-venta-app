@@ -142,6 +142,8 @@ import 'package:punto_venta_app/features/pos/domain/usecases/print_ticket_usecas
 import 'package:punto_venta_app/features/pos/domain/usecases/send_invoice_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/update_ticket_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/calculate_order_taxes_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/run_payment_method_cycle_usecase.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/checkout/checkout_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/clients/clients_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/payment_methods/payment_methods_bloc.dart';
@@ -445,6 +447,8 @@ Future<void> init() async {
         qrOrderIdLocalDataSource: sl(),
       ));
 
+  sl.registerLazySingleton(() => const ApplyPaymentMethodDiscountUseCase());
+  sl.registerLazySingleton(() => const RunPaymentMethodCycleUseCase());
   sl.registerLazySingleton(() => CalculateOrderTaxesUseCase(
         pdvLocalDataSource: sl(),
         branchLocalDataSource: sl(),

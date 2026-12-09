@@ -70,6 +70,10 @@ class PaymentMethod {
   final PaymentMethodDetails? details;
   final QrType? qrType;
 
+  /// Percentual signed adjustment from backend.
+  /// `> 0` discount %, `< 0` surcharge %.
+  final double? discount;
+
   const PaymentMethod({
     required this.id,
     required this.description,
@@ -79,6 +83,7 @@ class PaymentMethod {
     this.receivedAmount,
     this.details,
     this.qrType,
+    this.discount,
   });
 
   PaymentMethod copyWith({
@@ -91,6 +96,7 @@ class PaymentMethod {
     bool clearReceivedAmount = false,
     PaymentMethodDetails? details,
     QrType? qrType,
+    double? discount,
   }) {
     return PaymentMethod(
       id: id ?? this.id,
@@ -102,6 +108,7 @@ class PaymentMethod {
           clearReceivedAmount ? null : (receivedAmount ?? this.receivedAmount),
       details: details ?? this.details,
       qrType: qrType ?? this.qrType,
+      discount: discount ?? this.discount,
     );
   }
 }
