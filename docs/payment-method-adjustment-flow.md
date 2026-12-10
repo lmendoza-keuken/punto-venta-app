@@ -248,23 +248,31 @@ El factor es siempre `Total a cobrar / Total venta` cuando el neto ≠ 0 (sirve 
 ```text
 taxFactor = adjustedTotal / baseTotal
 IVA' / IIBB' / percepciones / interno  × taxFactor
-precios de ítem en ticket               × taxFactor
 ```
 
-| Situación | Ítems | Línea desc./recargo | Impuestos en PrintJob |
-|-----------|--------|---------------------|------------------------|
-| **Descuento neto** | Precios **base** | Sí (`Descuento medios de pago`) | Escalados a la baja |
-| **Recargo neto** | Precios inflados (`× factor > 1`) | No (absorbido) | Escalados al alza |
-| **Sin ajuste** | Base | — | Base |
+**Descuento y recargo** usan el mismo modo de impresión (`PaymentAdjustmentDisplayMode`), configurable en **Configurar PDV → Ticket / medios de pago** (preferencia local del PDV):
+
+| Modo | Ítems | Líneas |
+|------|--------|--------|
+| **`itemLevel`** (default) | Precios **base** | Desc./Recargo prorrateado bajo cada ítem + resumen al pie |
+| **`footer`** | Precios **base** | Una sola línea `Descuento/Recargo medios de pago` al pie |
+
+| Situación | Impuestos en PrintJob |
+|-----------|------------------------|
+| **Descuento neto** | Escalados a la baja |
+| **Recargo neto** | Escalados al alza |
+| **Sin ajuste** | Base |
 
 Impuestos siempre × `adjusted/base` cuando hay neto ≠ 0, para alinear con el Total a cobrar.
 
 Payload `POST tickets/`: cada `paymentMethods[].amount` va **ajustado**; se envía `discount` con signo; el total del ticket es la suma a cobrar.
 
-Cada envío guarda además un dump local del JSON:
-- Desktop: `ticket_payloads/` en la raíz del proyecto (si el cwd escribible)
-- Android/iOS: `…/ticket_payloads/` bajo documentos de la app  
-(ver log `ConfirmSale: ticket payload dump path=...`).
+Cada envío guarda un dump local del JSON (y lo loguea en `ConfirmSale: ticket payload dump ok paths=...`):
+- **Android:** `Android/data/<package>/files/ticket_payloads/` (Device File Explorer → `files/ticket_payloads`)
+- **iOS/desktop:** documentos de la app / `ticket_payloads/` bajo cwd si escribible
+- Ejemplo de forma: [`docs/examples/ticket_payload_example.json`](examples/ticket_payload_example.json)
+
+`paymentMethods[].amount` = **ajustado** (ya con %); `discount` con signo; `total` = suma a cobrar.
 
 ---
 

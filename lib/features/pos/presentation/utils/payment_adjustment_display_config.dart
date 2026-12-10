@@ -1,16 +1,40 @@
 /// How payment-method discount/surcharge is rendered on the printed ticket.
 ///
-/// Temporary local source — will later come from backend / PDV config.
-///
-/// Nota: el **recargo** nunca se imprime como línea; siempre se absorbe
-/// inflando precios de ítem. Solo el descuento usa [itemLevel] / [footer].
+/// Fuente: [PdvConfig.paymentAdjustmentDisplayMode] (opciones PDV).
+/// Descuento y recargo usan el **mismo** modo.
 enum PaymentAdjustmentDisplayMode {
-  /// Per-item discount lines when the net adjustment is a discount.
+  /// Línea de desc./recargo prorrateada bajo cada ítem + resumen al pie.
   itemLevel,
 
-  /// Keep item prices untouched for discounts; show a single discount line.
+  /// Precios de ítem sin tocar; una sola línea de desc./recargo al pie.
   footer,
 }
 
-/// Fuente temporal; luego vendrá de back/PDV.
-const kPaymentAdjustmentDisplayMode = PaymentAdjustmentDisplayMode.itemLevel;
+extension PaymentAdjustmentDisplayModeX on PaymentAdjustmentDisplayMode {
+  String get storageValue => name;
+
+  String get label {
+    switch (this) {
+      case PaymentAdjustmentDisplayMode.itemLevel:
+        return 'Por ítem (línea)';
+      case PaymentAdjustmentDisplayMode.footer:
+        return 'Al pie del ticket';
+    }
+  }
+
+  static PaymentAdjustmentDisplayMode fromStorage(
+    String? value, {
+    PaymentAdjustmentDisplayMode fallback =
+        PaymentAdjustmentDisplayMode.itemLevel,
+  }) {
+    if (value == null || value.isEmpty) return fallback;
+    for (final mode in PaymentAdjustmentDisplayMode.values) {
+      if (mode.name == value) return mode;
+    }
+    return fallback;
+  }
+}
+
+/// Default si el PDV aún no tiene preferencia guardada.
+const kDefaultPaymentAdjustmentDisplayMode =
+    PaymentAdjustmentDisplayMode.itemLevel;

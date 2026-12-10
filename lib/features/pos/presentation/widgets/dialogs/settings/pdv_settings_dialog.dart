@@ -16,12 +16,16 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/clients/clients_s
 import 'package:punto_venta_app/features/pos/presentation/bloc/pdv_config/pdv_config_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/pdv_config/pdv_config_event.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/pdv_config/pdv_config_state.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/injection_container.dart' as di;
+
 import 'widgets/pdv_client_selector.dart';
 import 'widgets/pdv_selected_client_status.dart';
 
 Future<({int pdvId, int sucursalId})?> showPdvSettingsDialog(
-    BuildContext context, bool isAdmin) async {
+  BuildContext context,
+  bool isAdmin,
+) async {
   return await showDialog<({int pdvId, int sucursalId})>(
     context: context,
     barrierDismissible: false,
@@ -68,6 +72,8 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
   int? _checkUpdatePeriod;
   bool _showTotalSaleToCashier = false;
   bool _autoCameraBarcodeScan = false;
+  PaymentAdjustmentDisplayMode _paymentAdjustmentDisplayMode =
+      kDefaultPaymentAdjustmentDisplayMode;
 
   @override
   void initState() {
@@ -145,10 +151,12 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
     _checkUpdatePeriod = config.checkUpdatePeriod;
     _checkUpdatePeriodController.text =
         config.checkUpdatePeriod?.toString() ?? '';
-    _showTotalSaleToCashier =
-        config.showTotalSaleToCashier ?? false;
-    _autoCameraBarcodeScan =
-        config.autoCameraBarcodeScan ?? false;
+    _showTotalSaleToCashier = config.showTotalSaleToCashier ?? false;
+    _autoCameraBarcodeScan = config.autoCameraBarcodeScan ?? false;
+    _paymentAdjustmentDisplayMode = PaymentAdjustmentDisplayModeX.fromStorage(
+      config.paymentAdjustmentDisplayMode,
+      fallback: kDefaultPaymentAdjustmentDisplayMode,
+    );
 
     _syncSelectedClientFromConfig();
   }
@@ -191,9 +199,10 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
             });
           } else if (state is PdvConfigSaved) {
             context.read<ClientsBloc>().add(LoadDefaultClientEvent());
-            Navigator.of(context).pop(
-              (pdvId: state.config.pdvId, sucursalId: state.config.branchId),
-            );
+            Navigator.of(context).pop((
+              pdvId: state.config.pdvId,
+              sucursalId: state.config.branchId,
+            ));
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(
                 content: Row(
@@ -247,8 +256,9 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                 ? 'Cargando configuración...'
                                 : 'Configura los datos de tu punto de venta';
                             bgColor = AppColors.primary.withValues(alpha: 0.1);
-                            borderColor =
-                                AppColors.primary.withValues(alpha: 0.2);
+                            borderColor = AppColors.primary.withValues(
+                              alpha: 0.2,
+                            );
                             icon = Icons.info_outline;
                             accentColor = AppColors.primary;
                           }
@@ -271,7 +281,8 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                     style: TextStyle(
                                       fontSize: 13,
                                       color: accentColor.withValues(alpha: 0.9),
-                                      fontWeight: (state is PdvConfigError ||
+                                      fontWeight:
+                                          (state is PdvConfigError ||
                                               _localError != null)
                                           ? FontWeight.w500
                                           : FontWeight.normal,
@@ -292,106 +303,115 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                           ),
                         )
                       else ...[
-                        DropdownButtonFormField<Branch>(
-                          initialValue: _selectedBranch,
-                          decoration: const InputDecoration(
-                            labelText: 'Seleccionar Sucursal',
-                            prefixIcon: Icon(Icons.business),
-                            border: OutlineInputBorder(),
-                          ),
-                          items: _branches.map((branch) {
-                            return DropdownMenuItem<Branch>(
-                              value: branch,
-                              child: Text('${branch.name} - Id: ${branch.id}'),
-                            );
-                          }).toList(),
-                          onChanged: _onBranchSelected,
-                          validator: (v) {
-                            if (v == null) {
-                              return 'Selecciona una sucursal';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: AppDimensions.paddingM),
-                        DropdownButtonFormField<Branch>(
-                          initialValue: _selectedNonDefaultClientBranch,
-                          decoration: const InputDecoration(
-                            labelText: 'Sucursal (otros clientes)',
-                            prefixIcon: Icon(Icons.storefront_outlined),
-                            border: OutlineInputBorder(),
-                            helperText:
-                                'Sucursal fija cuando se factura a un cliente distinto al default',
-                          ),
-                          items: _branches.map((branch) {
-                            return DropdownMenuItem<Branch>(
-                              value: branch,
-                              child: Text('${branch.name} - Id: ${branch.id}'),
-                            );
-                          }).toList(),
-                          onChanged: _onNonDefaultClientBranchSelected,
-                          validator: (v) {
-                            if (v == null) {
-                              return 'Selecciona una sucursal para otros clientes';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: AppDimensions.paddingM),
-                        const Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Configuración de Notas de Crédito',
-                            textAlign: TextAlign.start,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: AppDimensions.paddingM),
-                        TextFormField(
-                          controller: _daysLimitController,
-                          decoration: const InputDecoration(
-                            labelText: 'Días límite para anulación',
-                            hintText: 'Ej. 30',
-                            prefixIcon: Icon(Icons.calendar_today),
-                            border: OutlineInputBorder(),
-                            helperText:
-                                'Cantidad de días hacia atrás permitidos para anular',
-                          ),
-                          keyboardType: TextInputType.number,
-                          validator: (v) {
-                            if (v == null || v.trim().isEmpty) {
-                              return null;
-                            }
-                            final parsed = int.tryParse(v);
-                            if (parsed == null || parsed < 0) {
-                              return 'Ingresa un número entero positivo';
-                            }
-                            return null;
-                          },
-                          onChanged: (v) {
-                            _creditNoteDaysLimit = int.tryParse(v);
-                          },
-                        ),
-                        const SizedBox(height: AppDimensions.paddingM),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        _PdvExpandableSection(
+                          title: 'Sucursales',
+                          icon: Icons.business,
                           children: [
-                            const Text(
-                              'Cliente Default',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w500,
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8.0),
+                              child: DropdownButtonFormField<Branch>(
+                                initialValue: _selectedBranch,
+                                decoration: const InputDecoration(
+                                  labelText: 'Seleccionar Sucursal',
+                                  prefixIcon: Icon(
+                                    Icons.business,
+                                    color: AppColors.primary,
+                                  ),
+                                  border: OutlineInputBorder(),
+                                ),
+                                items: _branches.map((branch) {
+                                  return DropdownMenuItem<Branch>(
+                                    value: branch,
+                                    child: Text(
+                                      '${branch.name} - Id: ${branch.id}',
+                                    ),
+                                  );
+                                }).toList(),
+                                onChanged: _onBranchSelected,
+                                validator: (v) {
+                                  if (v == null) {
+                                    return 'Selecciona una sucursal';
+                                  }
+                                  return null;
+                                },
                               ),
                             ),
                             const SizedBox(height: AppDimensions.paddingM),
+                            DropdownButtonFormField<Branch>(
+                              initialValue: _selectedNonDefaultClientBranch,
+                              decoration: const InputDecoration(
+                                labelText: 'Sucursal (otros clientes)',
+                                prefixIcon: Icon(
+                                  Icons.storefront_outlined,
+                                  color: AppColors.primary,
+                                ),
+                                border: OutlineInputBorder(),
+                                helperText: 'Sucursal fija cuando se factura a un cliente distinto al default',
+                              ),
+                              items: _branches.map((branch) {
+                                return DropdownMenuItem<Branch>(
+                                  value: branch,
+                                  child: Text(
+                                    '${branch.name} - Id: ${branch.id}',
+                                  ),
+                                );
+                              }).toList(),
+                              onChanged: _onNonDefaultClientBranchSelected,
+                              validator: (v) {
+                                if (v == null) {
+                                  return 'Selecciona una sucursal para otros clientes';
+                                }
+                                return null;
+                              },
+                            ),
+                          ],
+                        ),
+                        _PdvExpandableSection(
+                          title: 'Notas de crédito',
+                          icon: Icons.receipt_long_outlined,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8.0),
+                              child: TextFormField(
+                                controller: _daysLimitController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Días límite para anulación',
+                                  hintText: 'Ej. 30',
+                                  prefixIcon: Icon(
+                                    Icons.calendar_today,
+                                    color: AppColors.primary,
+                                  ),
+                                  border: OutlineInputBorder(),
+                                  helperText: 'Cantidad de días hacia atrás permitidos para anular',
+                                ),
+                                keyboardType: TextInputType.number,
+                                validator: (v) {
+                                  if (v == null || v.trim().isEmpty) {
+                                    return null;
+                                  }
+                                  final parsed = int.tryParse(v);
+                                  if (parsed == null || parsed < 0) {
+                                    return 'Ingresa un número entero positivo';
+                                  }
+                                  return null;
+                                },
+                                onChanged: (v) {
+                                  _creditNoteDaysLimit = int.tryParse(v);
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        _PdvExpandableSection(
+                          title: 'Cliente default',
+                          icon: Icons.person_outline,
+                          children: [
                             PdvSelectedClientStatus(
                               selectedClient: _selectedClient,
                               isAdmin: widget.isAdmin,
                             ),
                             if (widget.isAdmin) ...[
+                              const SizedBox(height: AppDimensions.paddingM),
                               ValueListenableBuilder<TextEditingValue>(
                                 valueListenable: _clientSearchController,
                                 builder: (context, value, _) {
@@ -400,7 +420,10 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                     decoration: InputDecoration(
                                       labelText: 'Buscar cliente',
                                       hintText: 'Nombre, ID o documento',
-                                      prefixIcon: const Icon(Icons.search),
+                                      prefixIcon: const Icon(
+                                        Icons.search,
+                                        color: AppColors.primary,
+                                      ),
                                       border: const OutlineInputBorder(),
                                       suffixIcon: value.text.isNotEmpty
                                           ? IconButton(
@@ -421,50 +444,51 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                 searchQuery: _clientSearchQuery,
                                 onClientSelected: _onClientSelected,
                               ),
-                              const SizedBox(height: AppDimensions.paddingM),
-                              const Text(
-                                'Actualizaciones',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              const SizedBox(height: AppDimensions.paddingM),
-                              TextFormField(
-                                controller: _checkUpdatePeriodController,
-                                decoration: const InputDecoration(
-                                  labelText:
-                                      'Comprobantes para verificar update',
-                                  hintText: 'Ej. 50',
-                                  prefixIcon: Icon(Icons.system_update),
-                                  border: OutlineInputBorder(),
-                                  helperText:
-                                      'Cantidad de comprobantes emitidos antes de verificar una actualización',
-                                ),
-                                keyboardType: TextInputType.number,
-                                validator: (v) {
-                                  if (v == null || v.trim().isEmpty) {
+                            ],
+                          ],
+                        ),
+                        if (widget.isAdmin) ...[
+                          _PdvExpandableSection(
+                            title: 'Actualizaciones',
+                            icon: Icons.system_update,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8.0),
+                                child: TextFormField(
+                                  controller: _checkUpdatePeriodController,
+                                  decoration: const InputDecoration(
+                                    labelText:
+                                        'Comprobantes para verificar update',
+                                    hintText: 'Ej. 50',
+                                    prefixIcon: Icon(
+                                      Icons.system_update,
+                                      color: AppColors.primary,
+                                    ),
+                                    border: OutlineInputBorder(),
+                                    helperText: 'Cantidad de comprobantes emitidos antes de verificar una actualización',
+                                  ),
+                                  keyboardType: TextInputType.number,
+                                  validator: (v) {
+                                    if (v == null || v.trim().isEmpty) {
+                                      return null;
+                                    }
+                                    final parsed = int.tryParse(v);
+                                    if (parsed == null || parsed < 0) {
+                                      return 'Ingresa un número entero positivo';
+                                    }
                                     return null;
-                                  }
-                                  final parsed = int.tryParse(v);
-                                  if (parsed == null || parsed < 0) {
-                                    return 'Ingresa un número entero positivo';
-                                  }
-                                  return null;
-                                },
-                                onChanged: (v) {
-                                  _checkUpdatePeriod = int.tryParse(v);
-                                },
-                              ),
-                              const SizedBox(height: AppDimensions.paddingM),
-                              const Text(
-                                'Reportes',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w500,
+                                  },
+                                  onChanged: (v) {
+                                    _checkUpdatePeriod = int.tryParse(v);
+                                  },
                                 ),
                               ),
-                              const SizedBox(height: AppDimensions.paddingS),
+                            ],
+                          ),
+                          _PdvExpandableSection(
+                            title: 'Reportes',
+                            icon: Icons.bar_chart_outlined,
+                            children: [
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text(
@@ -480,6 +504,12 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                   });
                                 },
                               ),
+                            ],
+                          ),
+                          _PdvExpandableSection(
+                            title: 'Aplicacion / Modo Escaneo',
+                            icon: Icons.receipt_long,
+                            children: [
                               SwitchListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text(
@@ -495,10 +525,47 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                   });
                                 },
                               ),
-                              const SizedBox(height: 8),
                             ],
-                          ],
-                        ),
+                          ),
+
+                          _PdvExpandableSection(
+                            title: 'Ticket / medios de pago',
+                            icon: Icons.receipt_long,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 8.0),
+                                child:
+                                    DropdownButtonFormField<
+                                      PaymentAdjustmentDisplayMode
+                                    >(
+                                      initialValue:
+                                          _paymentAdjustmentDisplayMode,
+                                      decoration: const InputDecoration(
+                                        labelText:
+                                            'Descuento / recargo en el ticket',
+                                        prefixIcon: Icon(Icons.receipt_long, color: AppColors.primary,),
+                                        border: OutlineInputBorder(),
+                                        helperText: 'Aplica igual a descuento y a recargo de medios de pago',
+                                      ),
+                                      items: PaymentAdjustmentDisplayMode.values
+                                          .map(
+                                            (mode) => DropdownMenuItem(
+                                              value: mode,
+                                              child: Text(mode.label),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (value) {
+                                        if (value == null) return;
+                                        setState(() {
+                                          _paymentAdjustmentDisplayMode = value;
+                                        });
+                                      },
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ],
                   ),
@@ -534,24 +601,26 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                         final nonDefaultClientBranchId =
                             _selectedNonDefaultClientBranch!.id;
 
-                        final newConfig =
-                            (_pdvConfig ?? const PdvConfig()).copyWith(
-                          pdvId: pdvId,
-                          branchId: branchId,
-                          nonDefaultClientBranchId: nonDefaultClientBranchId,
-                          branchNumber: _pdvConfig?.branchNumber ?? '',
-                          creditNoteDaysLimit: _creditNoteDaysLimit,
-                          checkUpdatePeriod: _checkUpdatePeriod ??
-                              _pdvConfig?.checkUpdatePeriod,
-                          showTotalSaleToCashier:
-                              _showTotalSaleToCashier,
-                          autoCameraBarcodeScan:
-                              _autoCameraBarcodeScan,
-                        );
+                        final newConfig = (_pdvConfig ?? const PdvConfig())
+                            .copyWith(
+                              pdvId: pdvId,
+                              branchId: branchId,
+                              nonDefaultClientBranchId:
+                                  nonDefaultClientBranchId,
+                              branchNumber: _pdvConfig?.branchNumber ?? '',
+                              creditNoteDaysLimit: _creditNoteDaysLimit,
+                              checkUpdatePeriod:
+                                  _checkUpdatePeriod ??
+                                  _pdvConfig?.checkUpdatePeriod,
+                              showTotalSaleToCashier: _showTotalSaleToCashier,
+                              autoCameraBarcodeScan: _autoCameraBarcodeScan,
+                              paymentAdjustmentDisplayMode:
+                                  _paymentAdjustmentDisplayMode.storageValue,
+                            );
 
-                        context
-                            .read<PdvConfigBloc>()
-                            .add(SavePdvConfigEvent(newConfig));
+                        context.read<PdvConfigBloc>().add(
+                          SavePdvConfigEvent(newConfig),
+                        );
                       }
                     : null,
                 child: const Text('Guardar'),
@@ -559,6 +628,48 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _PdvExpandableSection extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+  final bool initiallyExpanded;
+
+  const _PdvExpandableSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+    this.initiallyExpanded = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: Colors.grey.shade300),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: initiallyExpanded,
+          maintainState: true,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          leading: Icon(icon, color: AppColors.primary, size: 22),
+          title: Text(
+            title,
+            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+          ),
+          children: children,
+        ),
       ),
     );
   }

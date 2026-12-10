@@ -10,6 +10,10 @@ class PdvConfig {
   /// Escaneo continuo con cámara en el buscador POS (modo barcode), sin fullscreen.
   final bool? autoCameraBarcodeScan;
 
+  /// Cómo imprimir desc./recargo de medios: `itemLevel` | `footer`.
+  /// Preferencia local del PDV (no se envía al back todavía).
+  final String? paymentAdjustmentDisplayMode;
+
   const PdvConfig({
     this.pdvId,
     this.branchId,
@@ -20,6 +24,7 @@ class PdvConfig {
     this.checkUpdatePeriod,
     this.showTotalSaleToCashier,
     this.autoCameraBarcodeScan,
+    this.paymentAdjustmentDisplayMode,
   });
 
   PdvConfig copyWith({
@@ -32,6 +37,7 @@ class PdvConfig {
     int? checkUpdatePeriod,
     bool? showTotalSaleToCashier,
     bool? autoCameraBarcodeScan,
+    String? paymentAdjustmentDisplayMode,
   }) {
     return PdvConfig(
       pdvId: pdvId ?? this.pdvId,
@@ -46,6 +52,8 @@ class PdvConfig {
           showTotalSaleToCashier ?? this.showTotalSaleToCashier,
       autoCameraBarcodeScan:
           autoCameraBarcodeScan ?? this.autoCameraBarcodeScan,
+      paymentAdjustmentDisplayMode: paymentAdjustmentDisplayMode ??
+          this.paymentAdjustmentDisplayMode,
     );
   }
 
@@ -59,6 +67,7 @@ class PdvConfig {
         'check_update_period': checkUpdatePeriod,
         'show_total_sale_to_cashier': showTotalSaleToCashier,
         'auto_camera_barcode_scan': autoCameraBarcodeScan,
+        'payment_adjustment_display_mode': paymentAdjustmentDisplayMode,
       };
 
   Map<String, dynamic> toUpdateJson() {
@@ -102,6 +111,8 @@ class PdvConfig {
             json['show_total_sale_to_cashier'] as bool?,
         autoCameraBarcodeScan:
             json['auto_camera_barcode_scan'] as bool?,
+        paymentAdjustmentDisplayMode:
+            json['payment_adjustment_display_mode'] as String?,
       );
 }
 

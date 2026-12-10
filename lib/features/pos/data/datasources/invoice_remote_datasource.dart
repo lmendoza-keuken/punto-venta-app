@@ -164,32 +164,58 @@ class InvoiceRemoteDataSourceImpl implements InvoiceRemoteDataSource {
     }
   }
 
-  /// Guarda el JSON del payload para revisión.
-  /// Android/iOS: documentos / external de la app.
-  /// Desktop: cwd del proyecto si es escribible.
+  /// Guarda el JSON del payload para revisión en **todos** los dirs escribibles.
+  ///
+  /// Android (Device File Explorer):
+  /// `Android/data/<package>/files/ticket_payloads/`
+  /// Desktop: `ticket_payloads/` bajo el cwd del proceso si escribible.
   Future<void> _dumpTicketPayload(
     Map<String, dynamic> payload, {
     String? ticketId,
   }) async {
     try {
-      final dir = await _resolveTicketPayloadDir();
+      final dirs = await _resolveTicketPayloadDirs();
+      if (dirs.isEmpty) {
+        throw StateError('Sin directorios escribibles para ticket_payloads');
+      }
       final safeId =
           (ticketId ?? 'unknown').replaceAll(RegExp(r'[^\w\-.]'), '_');
       final stamp = DateTime.now()
           .toIso8601String()
           .replaceAll(':', '-')
           .replaceAll('.', '-');
-      final file = File(
-        '${dir.path}${Platform.pathSeparator}ticket_${safeId}_$stamp.json',
+      final fileName = 'ticket_${safeId}_$stamp.json';
+      final body = const JsonEncoder.withIndent('  ').convert(payload);
+      final saved = <String>[];
+
+      for (final dir in dirs) {
+        try {
+          final file = File(
+            '${dir.path}${Platform.pathSeparator}$fileName',
+          );
+          await file.writeAsString(body, flush: true);
+          saved.add(file.path);
+        } catch (e) {
+          AppLogger.warn(
+            'ConfirmSale: dump parcial falló en ${dir.path}: $e',
+          );
+        }
+      }
+
+      if (saved.isEmpty) {
+        throw StateError('No se pudo escribir en ningún ticket_payloads');
+      }
+
+      final payments = payload['paymentMethods'];
+      AppLogger.info(
+        'ConfirmSale: ticket payload dump ok '
+        'paths=${saved.join(' | ')} '
+        'total=${payload['total']} '
+        'paymentMethods=$payments',
       );
-      await file.writeAsString(
-        const JsonEncoder.withIndent('  ').convert(payload),
-        flush: true,
-      );
-      AppLogger.info('ConfirmSale: ticket payload dump path=${file.path}');
       ConfirmSaleFlowLog.step(
         'ticket_payload_dump',
-        detail: 'path=${file.path}',
+        detail: 'paths=${saved.join(' | ')}',
       );
     } catch (e) {
       AppLogger.warn(
@@ -198,12 +224,15 @@ class InvoiceRemoteDataSourceImpl implements InvoiceRemoteDataSource {
     }
   }
 
-  Future<Directory> _resolveTicketPayloadDir() async {
+  Future<List<Directory>> _resolveTicketPayloadDirs() async {
     final sep = Platform.pathSeparator;
     final candidates = <Directory>[];
     final errors = <String>[];
 
-    Future<void> addPath(String label, Future<Directory?> Function() getBase) async {
+    Future<void> addPath(
+      String label,
+      Future<Directory?> Function() getBase,
+    ) async {
       try {
         final base = await getBase();
         if (base == null) return;
@@ -215,27 +244,21 @@ class InvoiceRemoteDataSourceImpl implements InvoiceRemoteDataSource {
       }
     }
 
-    // Mobile primero (cwd en Android suele ser "/" de solo lectura).
-    await addPath('documents', () async => getApplicationDocumentsDirectory());
-    await addPath('support', () async => getApplicationSupportDirectory());
-    await addPath('temporary', () async => getTemporaryDirectory());
+    // Android: external primero (visible en Device File Explorer → files/).
     if (Platform.isAndroid) {
       await addPath('external', () async => getExternalStorageDirectory());
     }
+    await addPath('documents', () async => getApplicationDocumentsDirectory());
+    await addPath('support', () async => getApplicationSupportDirectory());
+    await addPath('temporary', () async => getTemporaryDirectory());
 
-    // Desktop: raíz del repo solo si el cwd no es "/" .
+    // Desktop: raíz del repo solo si el cwd no es "/".
     final cwd = Directory.current.path;
     if (cwd.isNotEmpty && cwd != '/' && cwd != sep) {
       candidates.add(Directory('$cwd${sep}ticket_payloads'));
     }
 
-    if (candidates.isEmpty) {
-      throw StateError(
-        'Sin candidatos para ticket_payloads (${errors.join('; ')})',
-      );
-    }
-
-    Object? lastError;
+    final writable = <Directory>[];
     for (final dir in candidates) {
       try {
         if (!await dir.exists()) {
@@ -244,15 +267,18 @@ class InvoiceRemoteDataSourceImpl implements InvoiceRemoteDataSource {
         final probe = File('${dir.path}${sep}.write_probe');
         await probe.writeAsString('ok', flush: true);
         await probe.delete();
-        return dir;
+        writable.add(dir);
       } catch (e) {
-        lastError = e;
         errors.add('${dir.path}: $e');
       }
     }
-    throw StateError(
-      'Ningún directorio escribible para ticket_payloads. '
-      'intentos=[${errors.join(' | ')}] last=$lastError',
-    );
+
+    if (writable.isEmpty) {
+      AppLogger.warn(
+        'ConfirmSale: ticket_payloads sin dirs '
+        'errors=[${errors.join(' | ')}]',
+      );
+    }
+    return writable;
   }
 }

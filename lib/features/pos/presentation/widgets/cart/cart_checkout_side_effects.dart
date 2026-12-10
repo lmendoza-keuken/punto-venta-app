@@ -19,7 +19,7 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/ui/ui_event.dart'
 import 'package:punto_venta_app/features/pos/presentation/bloc/ui/ui_state.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/common/error_dialog.dart';
 
-const bool kSkipCheckoutPrint = kDebugMode;
+const bool kSkipCheckoutPrint = false;
 
 /// Shared checkout/printer side-effects used by expanded CartPanel and compact shell.
 class CartCheckoutSideEffects extends StatelessWidget {

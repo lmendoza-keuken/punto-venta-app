@@ -66,6 +66,8 @@ class PdvConfigRepositoryImpl implements PdvConfigRepository {
             localConfig?.showTotalSaleToCashier,
         autoCameraBarcodeScan: remoteConfig.autoCameraBarcodeScan ??
             localConfig?.autoCameraBarcodeScan,
+        paymentAdjustmentDisplayMode:
+            localConfig?.paymentAdjustmentDisplayMode,
       );
       AppLogger.info(
         'PdvConfigRepo: merge final pdvId=${finalData.pdvId} '

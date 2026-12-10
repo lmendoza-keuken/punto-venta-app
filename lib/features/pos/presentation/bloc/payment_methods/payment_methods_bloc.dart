@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/save_payment_methods_config_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_method_discount_mock.dart';
 import 'payment_methods_event.dart';
 import 'payment_methods_state.dart';
 
@@ -31,9 +32,9 @@ class PaymentMethodsBloc
     emit(PaymentMethodsLoading());
     try {
       final allPaymentMethods = await fetchPaymentMethods();
-      final paymentMethods = allPaymentMethods
-          .where((pm) => pm.deleteAt.isEmpty)
-          .toList();
+      final paymentMethods = applyPaymentMethodDiscountMock(
+        allPaymentMethods.where((pm) => pm.deleteAt.isEmpty).toList(),
+      );
 
       var selectedPaymentMethod = currentSelectedPaymentMethod;
       if ((selectedPaymentMethod == null ||
@@ -42,6 +43,11 @@ class PaymentMethodsBloc
         selectedPaymentMethod = paymentMethods.first;
       } else if (paymentMethods.isEmpty) {
         selectedPaymentMethod = null;
+      } else {
+        final kept = selectedPaymentMethod;
+        if (kept != null) {
+          selectedPaymentMethod = applyPaymentMethodDiscountMockOne(kept);
+        }
       }
 
       emit(PaymentMethodsLoaded(
@@ -55,14 +61,17 @@ class PaymentMethodsBloc
 
   void _onSelectPaymentMethod(
       SelectPaymentMethodEvent event, Emitter<PaymentMethodsState> emit) {
+    final incoming = event.paymentMethod;
+    final selected =
+        incoming == null ? null : applyPaymentMethodDiscountMockOne(incoming);
     final current = state;
     if (current is PaymentMethodsLoaded) {
       emit(PaymentMethodsLoaded(
           paymentMethods: current.paymentMethods,
-          selectedPaymentMethod: event.paymentMethod));
+          selectedPaymentMethod: selected));
     } else {
       emit(PaymentMethodsLoaded(
-          paymentMethods: [], selectedPaymentMethod: event.paymentMethod));
+          paymentMethods: const [], selectedPaymentMethod: selected));
     }
   }
 

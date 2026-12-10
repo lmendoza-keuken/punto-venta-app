@@ -249,16 +249,17 @@ abstract class BaseTicketTemplate {
     final entries = _printableLogEntries();
     final itemLevel = printJob.paymentAdjustmentDisplayMode ==
         PaymentAdjustmentDisplayMode.itemLevel;
-    // Recargo: precios inflados (sin línea). Descuento: precios base + línea.
-    final inflatePrices = printJob.hasPaymentSurcharge;
-    final showLineDiscounts = itemLevel && printJob.hasPaymentDiscount;
-    final priceFactor = inflatePrices ? printJob.netFactor : 1.0;
+    // Descuento y recargo: mismos modos (itemLevel / footer). Precios en base;
+    // el ajuste se imprime como línea(s), no se absorbe inflando ítems.
+    final showLineAdjustments =
+        itemLevel && printJob.hasPaymentAdjustment;
     final baseTotalForShare = printJob.effectiveBaseTotal;
-    final absNetDiscount = printJob.hasPaymentDiscount
+    final absNetAdjustment = printJob.hasPaymentAdjustment
         ? ApplyPaymentMethodDiscountUseCase.round2(
-            -printJob.paymentAdjustmentNet,
+            printJob.paymentAdjustmentNet.abs(),
           )
         : 0.0;
+    final isSurcharge = printJob.hasPaymentSurcharge;
 
     for (final entry in entries) {
       final item = entry.item;
@@ -274,15 +275,11 @@ abstract class BaseTicketTemplate {
       commands.add(TicketCommand.feedLine());
 
       final basePrice = item.product.price ?? 0;
-      var displayPrice = getDisplayUnitPrice(
+      final displayPrice = getDisplayUnitPrice(
         item,
         basePrice,
         showPricesWithTax: showPricesWithTax,
       );
-      if (inflatePrices) {
-        displayPrice =
-            ApplyPaymentMethodDiscountUseCase.round2(displayPrice * priceFactor);
-      }
       final isWeighted = item.isWeighted == true;
       final lineTotal = isWeighted
           ? displayPrice * (item.weightKg ?? 0.0)
@@ -297,7 +294,7 @@ abstract class BaseTicketTemplate {
       final qtyPriceLabel = '  $qtyLabel x ${displayPrice.formatToCurrency()}';
       commands.add(TicketCommand.lineWithValue(qtyPriceLabel, totalLabel));
 
-      if (showLineDiscounts && isAdd && baseTotalForShare > 0) {
+      if (showLineAdjustments && isAdd && baseTotalForShare > 0) {
         final lineBasePrice = getDisplayUnitPrice(
           item,
           basePrice,
@@ -307,14 +304,16 @@ abstract class BaseTicketTemplate {
             ? lineBasePrice * (item.weightKg ?? 0.0)
             : lineBasePrice * item.quantity;
         final lineShare = lineBase / baseTotalForShare;
-        final lineDiscount = ApplyPaymentMethodDiscountUseCase.round2(
-          absNetDiscount * lineShare,
+        final lineAdj = ApplyPaymentMethodDiscountUseCase.round2(
+          absNetAdjustment * lineShare,
         );
-        if (lineDiscount > 0) {
+        if (lineAdj > 0) {
           commands.add(
             TicketCommand.lineWithValue(
-              '  Descuento',
-              '-${lineDiscount.formatToCurrency()}',
+              isSurcharge ? '  Recargo' : '  Descuento',
+              isSurcharge
+                  ? '+${lineAdj.formatToCurrency()}'
+                  : '-${lineAdj.formatToCurrency()}',
             ),
           );
         }
@@ -330,10 +329,11 @@ abstract class BaseTicketTemplate {
   List<TicketCommand> _paymentAdjustmentTotalLines() {
     final commands = <TicketCommand>[];
     final net = printJob.paymentAdjustmentNet;
-    // Recargo: absorbido en precios de ítem (nunca línea "Recargo...").
-    if (net >= 0) return commands;
+    if (net == 0) return commands;
 
-    // Descuento neto: Subtotal venta + línea de descuento de medios.
+    final isSurcharge = net > 0;
+    final absNet = ApplyPaymentMethodDiscountUseCase.round2(net.abs());
+
     commands.add(
       TicketCommand.lineWithValue(
         'Subtotal:',
@@ -342,23 +342,22 @@ abstract class BaseTicketTemplate {
     );
 
     final mode = printJob.paymentAdjustmentDisplayMode;
+    final footerLabel = isSurcharge
+        ? 'Recargo medios de pago:'
+        : 'Descuento medios de pago:';
+    final shortLabel = isSurcharge ? 'Recargo:' : 'Descuento:';
+    final money = isSurcharge
+        ? '+${absNet.formatToCurrency()}'
+        : '-${absNet.formatToCurrency()}';
+
     if (mode == PaymentAdjustmentDisplayMode.footer) {
-      commands.add(
-        TicketCommand.lineWithValue(
-          'Descuento medios de pago:',
-          (-net).formatToCurrency(),
-        ),
-      );
+      commands.add(TicketCommand.lineWithValue(footerLabel, money));
       commands.add(TicketCommand.feedLine());
       return commands;
     }
 
-    commands.add(
-      TicketCommand.lineWithValue(
-        'Descuento:',
-        (-net).formatToCurrency(),
-      ),
-    );
+    // itemLevel: resumen al pie (las líneas por ítem ya se imprimieron arriba).
+    commands.add(TicketCommand.lineWithValue(shortLabel, money));
     commands.add(TicketCommand.feedLine());
     return commands;
   }

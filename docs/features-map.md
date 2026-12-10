@@ -44,7 +44,7 @@ Definidas en [`lib/app/routes/route_paths.dart`](../lib/app/routes/route_paths.d
 |---------|---------------------|
 | Catálogo / búsqueda / categorías | `ProductBloc`, grid, category tabs |
 | Carrito / órdenes guardadas | `CartBloc`, `SavedOrdersBloc` |
-| Checkout / impuestos / pagos | `CheckoutBloc`, `CheckoutConfirmationCubit`, payment methods; `RunPaymentMethodCycleUseCase` (ciclo por método 1=N: base→%→ajustado→cash/vuelto) + `ApplyPaymentMethodDiscountUseCase`; display ticket vía `payment_adjustment_display_config.dart` (`itemLevel` \| `footer`, fuente temporal). Detalle: [payment-method-adjustment-flow.md](payment-method-adjustment-flow.md) |
+| Checkout / impuestos / pagos | `CheckoutBloc`, `CheckoutConfirmationCubit`, payment methods; `RunPaymentMethodCycleUseCase` (ciclo por método 1=N: base→%→ajustado→cash/vuelto) + `ApplyPaymentMethodDiscountUseCase`; desc./recargo en ticket vía `PaymentAdjustmentDisplayMode` (`itemLevel` \| `footer`, preferencia local en Configurar PDV). Detalle: [payment-method-adjustment-flow.md](payment-method-adjustment-flow.md) |
 | QR Mercado Pago / PVS | `MercadoPagoQrBloc`, `PvsQrBloc` |
 | Caja | `CashRegisterCubit` |
 | Reembolsos / devoluciones | `RefundsCubit`, returns use cases |

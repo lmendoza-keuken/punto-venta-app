@@ -609,7 +609,11 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       baseTotal: state.totalAmount,
       adjustedTotal: derived.adjustedTotal,
       paymentAdjustmentNet: derived.netAdjustment,
-      paymentAdjustmentDisplayMode: kPaymentAdjustmentDisplayMode,
+      paymentAdjustmentDisplayMode:
+          PaymentAdjustmentDisplayModeX.fromStorage(
+        _pdvConfig?.paymentAdjustmentDisplayMode,
+        fallback: kDefaultPaymentAdjustmentDisplayMode,
+      ),
     );
     ConfirmSaleFlowLog.step(
       'map_process_sale_event_done',
