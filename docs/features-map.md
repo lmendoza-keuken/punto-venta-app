@@ -9,7 +9,7 @@
 | `pos` | Feature monolítica: catálogo, carrito, checkout, QR MP/PVS, caja, reportes, liquidaciones, proveedores, etiquetas, impresión, config PDV |
 | `pvs_registration` | Alta cuenta PVS: tipos Monotributista / RI / Sociedades; precarga email+domicilio (+ coords opcionales vía geocode/GPS + mapa); DNI+OCR; constancias con validación de emisión ≤3 meses; si hay docs en `pvsAccountRegistrations` lista todas las solicitudes (más reciente primero) y permite iniciar otra; Storage `{enterpriseId}/pvs_account_registrations/{id}` → Firestore `pointOfSale/{enterpriseId}/pvsAccountRegistrations`; sidebar |
 | `stock` | Stock y movimientos locales (SQLite) |
-| `customer_display` | Pantalla cliente sincronizada con carrito/QR/ads |
+| `customer_display` | Pantalla cliente sincronizada con carrito/QR/ads; en cobro muestra Total a cobrar (`adjustedTotal`) si hay desc./recargo de medios |
 | `app_update` | Windows: Firestore + download/verify/launch installer. Android: Remote Config (`APP_UPDATE_DATA` / `pos`) + InAppUpdate flexible + banner INSTALAR |
 
 ## Routes (`go_router`)

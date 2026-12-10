@@ -336,8 +336,15 @@ class _CustomerDisplayBinderState extends State<CustomerDisplayBinder>
     var snap = CustomerDisplaySnapshot.fromCartLoaded(
       state,
       mode: confirming ? CustomerDisplayMode.payment : CustomerDisplayMode.cart,
+      adjustedTotal: confirming
+          ? CustomerDisplayPaymentTotalsBridge.adjustedTotal
+          : null,
+      netAdjustment: confirming
+          ? CustomerDisplayPaymentTotalsBridge.netAdjustment
+          : 0,
       qrLabel: clearQr ? null : qrLabel,
       qrPayload: clearQr ? null : qrPayload,
+      qrAmount: clearQr ? null : CustomerDisplayQrBridge.amount,
       qrPhase: clearQr ? CustomerDisplayQrPhase.none : qrPhase,
       qrDetail: clearQr ? null : qrDetail,
       isProcessing: confirming && processing,
@@ -351,6 +358,7 @@ class _CustomerDisplayBinderState extends State<CustomerDisplayBinder>
       snap = snap.copyWith(
         qrLabel: qrLabel,
         qrPayload: qrPayload,
+        qrAmount: CustomerDisplayQrBridge.amount,
         qrPhase: qrPhase,
         qrDetail: qrDetail,
       );
@@ -366,6 +374,7 @@ class _CustomerDisplayBinderState extends State<CustomerDisplayBinder>
     _showingLockAd = false;
     _dirty = false;
     CustomerDisplayQrBridge.clear();
+    CustomerDisplayPaymentTotalsBridge.clear();
     _pendingQrLabel = null;
     _pendingQrPayload = null;
     _pendingClearQr = false;

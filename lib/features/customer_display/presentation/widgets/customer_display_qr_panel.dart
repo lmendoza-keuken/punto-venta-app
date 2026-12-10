@@ -28,9 +28,10 @@ class CustomerDisplayQrPanel extends StatelessWidget {
         padding: const EdgeInsets.all(AppDimensions.paddingM),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            const headerReserve = 100.0;
+            // Marca + instrucción arriba; monto debajo del QR.
+            final verticalReserve = totalLabel != null ? 160.0 : 110.0;
             final available = constraints.maxHeight.isFinite
-                ? constraints.maxHeight - headerReserve
+                ? constraints.maxHeight - verticalReserve
                 : 200.0;
             final side = available.clamp(120.0, 240.0);
 
@@ -46,16 +47,6 @@ class CustomerDisplayQrPanel extends StatelessWidget {
                   ),
                   textAlign: TextAlign.center,
                 ),
-                if (totalLabel != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    totalLabel!,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
                 const SizedBox(height: 12),
                 if (hasPayload)
                   _QrCodeImage(data: payload!, size: side)
@@ -94,6 +85,23 @@ class CustomerDisplayQrPanel extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (totalLabel != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Monto a pagar',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    totalLabel!,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
               ],
             );
           },

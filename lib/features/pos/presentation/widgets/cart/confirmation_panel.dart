@@ -165,13 +165,21 @@ class _ConfirmationPanelState extends State<ConfirmationPanel>
               CheckoutConfirmationState>(
             listenWhen: (prev, next) =>
                 prev.selectedPayments != next.selectedPayments ||
-                prev.totalAmount != next.totalAmount,
+                prev.totalAmount != next.totalAmount ||
+                prev.adjustedTotal != next.adjustedTotal ||
+                prev.netAdjustment != next.netAdjustment,
             listener: (context, confirmationState) {
               final cart = context.read<CartBloc>().state;
               if (cart is! CartLoaded) return;
               syncCustomerDisplayPayment(
                 cart: cart,
                 selectedPayments: confirmationState.selectedPayments,
+                adjustedTotal: confirmationState.selectedPayments.isEmpty
+                    ? null
+                    : confirmationState.adjustedTotal,
+                netAdjustment: confirmationState.selectedPayments.isEmpty
+                    ? 0
+                    : confirmationState.netAdjustment,
                 isProcessing:
                     context.read<CheckoutBloc>().state is CheckoutProcessing,
               );

@@ -267,7 +267,16 @@ class CustomerDisplaySnapshot extends Equatable {
   final CustomerDisplayMode mode;
   final List<CustomerDisplayLineItem> items;
   final double subtotal;
+
+  /// Total venta (carrito con IVA). En cobro puede diferir de [amountDue].
   final double totalConIva;
+
+  /// Total a cobrar tras descuento/recargo de medios. Null = usar [totalConIva].
+  final double? adjustedTotal;
+
+  /// `adjustedTotal - totalConIva` (positivo = recargo neto).
+  final double netAdjustment;
+
   final CustomerDisplayLastProduct? lastProduct;
 
   /// Etiqueta del medio QR (ej. "Mercado Pago", "PVS").
@@ -275,6 +284,9 @@ class CustomerDisplaySnapshot extends Equatable {
 
   /// Payload para generar el QR. Si es null se muestra placeholder.
   final String? qrPayload;
+
+  /// Monto cobrado por ese QR (puede ser parcial ≠ [amountDue]).
+  final double? qrAmount;
 
   /// Fase del QR (approved/pending/…) sincronizada desde el polling del POS.
   final CustomerDisplayQrPhase qrPhase;
@@ -290,14 +302,24 @@ class CustomerDisplaySnapshot extends Equatable {
   /// True solo mientras [CheckoutBloc] está en [CheckoutProcessing].
   final bool isProcessing;
 
+  /// Monto a mostrar en cobro / done: Total a cobrar si hay ajuste conocido.
+  double get amountDue => adjustedTotal ?? totalConIva;
+
+  /// True si el cobro difiere del Total venta.
+  bool get hasPaymentAdjustment =>
+      adjustedTotal != null && netAdjustment.abs() > 0.009;
+
   const CustomerDisplaySnapshot({
     required this.mode,
     this.items = const [],
     this.subtotal = 0,
     this.totalConIva = 0,
+    this.adjustedTotal,
+    this.netAdjustment = 0,
     this.lastProduct,
     this.qrLabel,
     this.qrPayload,
+    this.qrAmount,
     this.qrPhase = CustomerDisplayQrPhase.none,
     this.qrDetail,
     this.adTitle,
@@ -311,9 +333,12 @@ class CustomerDisplaySnapshot extends Equatable {
         items = const [],
         subtotal = 0,
         totalConIva = 0,
+        adjustedTotal = null,
+        netAdjustment = 0,
         lastProduct = null,
         qrLabel = null,
         qrPayload = null,
+        qrAmount = null,
         qrPhase = CustomerDisplayQrPhase.none,
         qrDetail = null,
         adTitle = null,
@@ -337,8 +362,11 @@ class CustomerDisplaySnapshot extends Equatable {
   factory CustomerDisplaySnapshot.fromCartLoaded(
     CartLoaded cart, {
     CustomerDisplayMode mode = CustomerDisplayMode.cart,
+    double? adjustedTotal,
+    double netAdjustment = 0,
     String? qrLabel,
     String? qrPayload,
+    double? qrAmount,
     CustomerDisplayQrPhase qrPhase = CustomerDisplayQrPhase.none,
     String? qrDetail,
     bool isProcessing = false,
@@ -352,9 +380,12 @@ class CustomerDisplaySnapshot extends Equatable {
       items: cart.items.map(_mapItem).toList(),
       subtotal: cart.subtotal,
       totalConIva: cart.totalConIva,
+      adjustedTotal: adjustedTotal,
+      netAdjustment: netAdjustment,
       lastProduct: last,
       qrLabel: qrLabel,
       qrPayload: qrPayload,
+      qrAmount: qrAmount,
       qrPhase: qrPhase,
       qrDetail: qrDetail,
       isProcessing: isProcessing,
@@ -385,9 +416,12 @@ class CustomerDisplaySnapshot extends Equatable {
         'items': items.map((e) => e.toJson()).toList(),
         'subtotal': subtotal,
         'totalConIva': totalConIva,
+        if (adjustedTotal != null) 'adjustedTotal': adjustedTotal,
+        'netAdjustment': netAdjustment,
         if (lastProduct != null) 'lastProduct': lastProduct!.toJson(),
         if (qrLabel != null) 'qrLabel': qrLabel,
         if (qrPayload != null) 'qrPayload': qrPayload,
+        if (qrAmount != null) 'qrAmount': qrAmount,
         'qrPhase': qrPhase.name,
         if (qrDetail != null) 'qrDetail': qrDetail,
         if (adTitle != null) 'adTitle': adTitle,
@@ -406,6 +440,7 @@ class CustomerDisplaySnapshot extends Equatable {
     final rawItems = json['items'] as List<dynamic>? ?? const [];
     final rawLast = json['lastProduct'];
     final rawAds = json['adProducts'] as List<dynamic>? ?? const [];
+    final rawAdjusted = json['adjustedTotal'];
     return CustomerDisplaySnapshot(
       mode: mode,
       items: rawItems
@@ -416,6 +451,8 @@ class CustomerDisplaySnapshot extends Equatable {
           .toList(),
       subtotal: (json['subtotal'] as num?)?.toDouble() ?? 0,
       totalConIva: (json['totalConIva'] as num?)?.toDouble() ?? 0,
+      adjustedTotal: rawAdjusted is num ? rawAdjusted.toDouble() : null,
+      netAdjustment: (json['netAdjustment'] as num?)?.toDouble() ?? 0,
       lastProduct: rawLast is Map
           ? CustomerDisplayLastProduct.fromJson(
               Map<String, dynamic>.from(rawLast),
@@ -423,6 +460,7 @@ class CustomerDisplaySnapshot extends Equatable {
           : null,
       qrLabel: json['qrLabel'] as String?,
       qrPayload: json['qrPayload'] as String?,
+      qrAmount: (json['qrAmount'] as num?)?.toDouble(),
       qrPhase: CustomerDisplayQrPhase.values.firstWhere(
         (p) => p.name == (json['qrPhase'] as String? ?? 'none'),
         orElse: () => CustomerDisplayQrPhase.none,
@@ -445,9 +483,12 @@ class CustomerDisplaySnapshot extends Equatable {
     List<CustomerDisplayLineItem>? items,
     double? subtotal,
     double? totalConIva,
+    double? adjustedTotal,
+    double? netAdjustment,
     CustomerDisplayLastProduct? lastProduct,
     String? qrLabel,
     String? qrPayload,
+    double? qrAmount,
     CustomerDisplayQrPhase? qrPhase,
     String? qrDetail,
     String? adTitle,
@@ -456,16 +497,24 @@ class CustomerDisplaySnapshot extends Equatable {
     bool? isProcessing,
     bool clearQr = false,
     bool clearLastProduct = false,
+    bool clearAdjustedTotal = false,
   }) {
     return CustomerDisplaySnapshot(
       mode: mode ?? this.mode,
       items: items ?? this.items,
       subtotal: subtotal ?? this.subtotal,
       totalConIva: totalConIva ?? this.totalConIva,
+      adjustedTotal: clearAdjustedTotal
+          ? null
+          : (adjustedTotal ?? this.adjustedTotal),
+      netAdjustment: clearAdjustedTotal
+          ? 0
+          : (netAdjustment ?? this.netAdjustment),
       lastProduct:
           clearLastProduct ? null : (lastProduct ?? this.lastProduct),
       qrLabel: clearQr ? null : (qrLabel ?? this.qrLabel),
       qrPayload: clearQr ? null : (qrPayload ?? this.qrPayload),
+      qrAmount: clearQr ? null : (qrAmount ?? this.qrAmount),
       qrPhase: clearQr
           ? CustomerDisplayQrPhase.none
           : (qrPhase ?? this.qrPhase),
@@ -483,9 +532,12 @@ class CustomerDisplaySnapshot extends Equatable {
         items,
         subtotal,
         totalConIva,
+        adjustedTotal,
+        netAdjustment,
         lastProduct,
         qrLabel,
         qrPayload,
+        qrAmount,
         qrPhase,
         qrDetail,
         adTitle,

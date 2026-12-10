@@ -5,6 +5,7 @@ import 'package:punto_venta_app/core/utils/extensions.dart';
 import 'package:punto_venta_app/core/widgets/scroll_bottom_extension.dart';
 import 'package:punto_venta_app/features/customer_display/domain/customer_display_snapshot.dart';
 import 'package:punto_venta_app/features/customer_display/presentation/widgets/customer_display_ad_carousel.dart';
+import 'package:punto_venta_app/features/customer_display/presentation/widgets/customer_display_brand_footer.dart';
 import 'package:punto_venta_app/features/customer_display/presentation/widgets/customer_display_last_product.dart';
 import 'package:punto_venta_app/features/customer_display/presentation/widgets/customer_display_qr_panel.dart';
 import 'package:punto_venta_app/features/customer_display/presentation/widgets/customer_display_qr_status.dart';
@@ -22,30 +23,38 @@ class CustomerDisplayPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 250),
-          child: switch (snapshot.mode) {
-            CustomerDisplayMode.idle => const _IdleView(key: ValueKey('idle')),
-            CustomerDisplayMode.advertising => _AdvertisingView(
-                key: const ValueKey('ads'),
-                title: snapshot.adTitle,
-                message: snapshot.adMessage,
-                products: snapshot.adProducts,
+        child: Column(
+          children: [
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: switch (snapshot.mode) {
+                  CustomerDisplayMode.idle =>
+                    const _IdleView(key: ValueKey('idle')),
+                  CustomerDisplayMode.advertising => _AdvertisingView(
+                      key: const ValueKey('ads'),
+                      title: snapshot.adTitle,
+                      message: snapshot.adMessage,
+                      products: snapshot.adProducts,
+                    ),
+                  // Key estable: no remount en cada scan (evita traba al escanear rápido).
+                  CustomerDisplayMode.cart => _CartView(
+                      key: const ValueKey('cart'),
+                      snapshot: snapshot,
+                    ),
+                  CustomerDisplayMode.payment => _PaymentView(
+                      key: const ValueKey('payment'),
+                      snapshot: snapshot,
+                    ),
+                  CustomerDisplayMode.done => _DoneView(
+                      key: const ValueKey('done'),
+                      total: snapshot.amountDue,
+                    ),
+                },
               ),
-            // Key estable: no remount en cada scan (evita traba al escanear rápido).
-            CustomerDisplayMode.cart => _CartView(
-                key: const ValueKey('cart'),
-                snapshot: snapshot,
-              ),
-            CustomerDisplayMode.payment => _PaymentView(
-                key: const ValueKey('payment'),
-                snapshot: snapshot,
-              ),
-            CustomerDisplayMode.done => _DoneView(
-                key: const ValueKey('done'),
-                total: snapshot.totalConIva,
-              ),
-          },
+            ),
+            const CustomerDisplayBrandFooter(),
+          ],
         ),
       ),
     );
@@ -400,7 +409,7 @@ class _PaymentView extends StatelessWidget {
     final qrLabel = snapshot.qrLabel;
     final hasPayload =
         snapshot.qrPayload != null && snapshot.qrPayload!.trim().isNotEmpty;
-    final totalText = snapshot.totalConIva.formatToCurrency();
+    final totalText = snapshot.amountDue.formatToCurrency();
     final phase = snapshot.qrPhase;
 
     // Solo cuando CheckoutBloc está en CheckoutProcessing.
@@ -534,6 +543,8 @@ class _PaymentView extends StatelessWidget {
               child: CustomerDisplayQrPanel(
                 label: qrLabel,
                 payload: snapshot.qrPayload,
+                totalLabel: (snapshot.qrAmount ?? snapshot.amountDue)
+                    .formatToCurrency(),
               ),
             ),
           ],

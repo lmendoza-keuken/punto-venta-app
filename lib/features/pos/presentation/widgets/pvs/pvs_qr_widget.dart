@@ -42,6 +42,7 @@ class PvsQrWidget extends StatelessWidget {
       phase: phase,
       payload: payload,
       detail: detail,
+      amount: totalAmount,
     ));
   }
 
@@ -69,6 +70,7 @@ class PvsQrWidget extends StatelessWidget {
             cart: cart,
             label: 'PVS',
             payload: raw,
+            amount: totalAmount,
             phase: CustomerDisplayQrPhase.ready,
           ));
         } else if (state is PvsQrPaymentPending) {

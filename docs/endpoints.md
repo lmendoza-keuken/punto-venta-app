@@ -58,7 +58,7 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | GET | `tickets/` | `CompletedOrdersService` — `completed_orders_remote_datasource.dart` |
 | GET | `tickets/{id}` | idem |
 
-`POST tickets/` paymentMethods: cada ítem envía `id`, `amount` (**monto ajustado** tras `discount` del método), `discount` (% con signo: `>0` descuento, `<0` sobrecargo) y `details` opcionales. El `total` del payload es la **suma ajustada** a cobrar.
+`POST tickets/` paymentMethods: cada ítem envía `id`, `amount` (**monto ajustado** tras `discount` del método), `discount` (% con signo: `>0` descuento, `<0` sobrecargo) y `details` opcionales. El `total` del payload es la **suma ajustada** a cobrar. En `items[]`: `discount` = % neto de medios (misma convención); impuestos de ítem / IVA en `totalTax` van **× taxFactor** (`adjusted/base`).
 
 ### Returns
 

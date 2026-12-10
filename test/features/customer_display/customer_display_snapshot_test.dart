@@ -65,6 +65,8 @@ void main() {
       ],
       subtotal: 1500,
       totalConIva: 1815,
+      adjustedTotal: 1996.5,
+      netAdjustment: 181.5,
       qrLabel: 'Mercado Pago',
       qrPayload: 'https://mpago.la/demo',
       isProcessing: true,
@@ -77,9 +79,22 @@ void main() {
     expect(restored.items.first.name, 'Café');
     expect(restored.items.first.unitPrice, 750);
     expect(restored.totalConIva, 1815);
+    expect(restored.adjustedTotal, 1996.5);
+    expect(restored.netAdjustment, 181.5);
+    expect(restored.amountDue, 1996.5);
+    expect(restored.hasPaymentAdjustment, isTrue);
     expect(restored.qrLabel, 'Mercado Pago');
     expect(restored.qrPayload, 'https://mpago.la/demo');
     expect(restored.isProcessing, isTrue);
+  });
+
+  test('amountDue falls back to totalConIva without adjustedTotal', () {
+    const snap = CustomerDisplaySnapshot(
+      mode: CustomerDisplayMode.payment,
+      totalConIva: 1000,
+    );
+    expect(snap.amountDue, 1000);
+    expect(snap.hasPaymentAdjustment, isFalse);
   });
 
   test('idle and advertising factories', () {

@@ -48,6 +48,7 @@ class MercadoPagoQrWidget extends StatelessWidget {
       phase: phase,
       payload: payload,
       detail: detail,
+      amount: totalAmount,
       clearPayload: clearPayload,
     ));
   }
@@ -68,6 +69,7 @@ class MercadoPagoQrWidget extends StatelessWidget {
             cart: cart,
             label: 'Mercado Pago',
             payload: state.qrData,
+            amount: totalAmount,
             phase: CustomerDisplayQrPhase.ready,
           ));
         } else if (state is MercadoPagoQrPaymentPending) {

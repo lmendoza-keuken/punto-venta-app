@@ -9,6 +9,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method_input.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/print_job.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/client.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
 
 class InvoicePayload {
   final String? ticketId;
@@ -174,107 +175,124 @@ class InvoicePayload {
 
     final Map<double, double> totalsByPercentage = {};
 
+    // Mismo factor / % que la impresión del ticket (itemLevel prorratea con esto).
+    final taxFactor = ApplyPaymentMethodDiscountUseCase.surchargeTaxFactor(
+      baseTotal: job.effectiveBaseTotal,
+      adjustedTotal: job.total,
+      netAdjustment: job.paymentAdjustmentNet,
+    );
+    final itemDiscountPct = ApplyPaymentMethodDiscountUseCase.netDiscountPercent(
+      baseTotal: job.effectiveBaseTotal,
+      netAdjustment: job.paymentAdjustmentNet,
+    );
+
     Map<String, dynamic> serializeCartLogItem(CartLogEntry itemLog) {
+      final cartLogItem = CartLogEntryModel.fromEntity(itemLog);
+      final itemModel = CartItemModel.fromEntity(itemLog.item);
+
+      final unitPrice = itemModel.product.price ?? 0.0;
+      final quantity = itemModel.quantity;
+      final weightKg = itemLog.item.weightKg;
+      final isWeighted = (itemLog.item.isWeighted == true);
+
+      final double taxableBase = isWeighted
+          ? (itemModel.pricePerKg ?? unitPrice)
+          : unitPrice * quantity;
+
+      final double taxPercentage = (itemModel.iva) + 0.0;
+      final double taxAmount = ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+        taxableBase * (taxPercentage / 100.0),
+        taxFactor,
+      );
+
+      TaxModel? matchedTax;
       try {
-        return (itemLog as dynamic).toJson() as Map<String, dynamic>;
-      } catch (_) {
-        final cartLogItem = CartLogEntryModel.fromEntity(itemLog);
-        final itemModel = CartItemModel.fromEntity(itemLog.item);
+        matchedTax = taxes.firstWhere((t) => t.percentage == taxPercentage);
+      } catch (e) {
+        final taxId = getTaxIdByPercentage(taxPercentage);
+        matchedTax = TaxModel(
+          id: taxId,
+          percentage: taxPercentage,
+          description: 'IVA $taxPercentage%',
+        );
+      }
 
-        final unitPrice = itemModel.product.price ?? 0.0;
-        final quantity = itemModel.quantity;
-        final weightKg = itemLog.item.weightKg;
-        final isWeighted = (itemLog.item.isWeighted == true);
+      final List<TaxModel> itemTaxes = [
+        TaxModel(
+          id: matchedTax.id,
+          percentage: taxPercentage,
+          amount: taxAmount,
+          provinceId: null,
+        ),
+      ];
 
-        final double taxableBase = isWeighted
-            ? (itemModel.pricePerKg ?? unitPrice)
-            : unitPrice * quantity;
+      final vatPerception = itemModel.product.vatPerception;
+      if (job.vatPerception > 0 &&
+          vatPerception != null &&
+          vatPerception > 0) {
+        final vatPerceptionAmount =
+            ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+          taxableBase * (vatPerception / 100.0),
+          taxFactor,
+        );
+        itemTaxes.add(TaxModel(
+          id: 6,
+          percentage: vatPerception,
+          amount: vatPerceptionAmount,
+          provinceId: null,
+        ));
+      }
 
-        final double taxPercentage = (itemModel.iva) + 0.0;
-        final double taxAmount = taxableBase * (taxPercentage / 100.0);
-
-        TaxModel? matchedTax;
-        try {
-          matchedTax = taxes.firstWhere((t) => t.percentage == taxPercentage);
-        } catch (e) {
-          final taxId = getTaxIdByPercentage(taxPercentage);
-          matchedTax = TaxModel(
-            id: taxId,
-            percentage: taxPercentage,
-            description: 'IVA $taxPercentage%',
-          );
-        }
-
-        final List<TaxModel> itemTaxes = [
-          TaxModel(
-            id: matchedTax.id,
-            percentage: taxPercentage,
-            amount: double.parse(taxAmount.toStringAsFixed(2)),
-            provinceId: null,
-          ),
-        ];
-
-        final vatPerception = itemModel.product.vatPerception;
-        if (job.vatPerception > 0 &&
-            vatPerception != null &&
-            vatPerception > 0) {
-          final vatPerceptionAmount = taxableBase * (vatPerception / 100.0);
-          itemTaxes.add(TaxModel(
-            id: 6,
-            percentage: vatPerception,
-            amount: double.parse(vatPerceptionAmount.toStringAsFixed(2)),
-            provinceId: null,
-          ));
-        }
-
-        final internalTax = itemModel.product.internalTax;
-        final internalTaxRate = itemModel.product.internalTaxRate;
-        if (job.internalTax > 0 && internalTax != null && internalTax > 0) {
-          final fractional = itemModel.product.fractional ?? 1;
-          final itemTotalWithInternalTax =
-              (internalTax + unitPrice) * quantity * fractional;
-          final baseAmount = unitPrice * quantity * fractional;
-          final internalTaxAmount = itemTotalWithInternalTax - baseAmount;
-
-          itemTaxes.add(TaxModel(
-            id: 7,
-            percentage: internalTaxRate,
-            amount: double.parse(internalTaxAmount.toStringAsFixed(2)),
-            provinceId: null,
-          ));
-        }
-
-        final isRemove = cartLogItem.type == 'remove';
-        final double signedTaxAmount = isRemove ? -taxAmount : taxAmount;
-
-        totalsByPercentage.update(
-          taxPercentage,
-          (prev) => prev + signedTaxAmount,
-          ifAbsent: () => signedTaxAmount,
+      final internalTax = itemModel.product.internalTax;
+      final internalTaxRate = itemModel.product.internalTaxRate;
+      if (job.internalTax > 0 && internalTax != null && internalTax > 0) {
+        final fractional = itemModel.product.fractional ?? 1;
+        final itemTotalWithInternalTax =
+            (internalTax + unitPrice) * quantity * fractional;
+        final baseAmount = unitPrice * quantity * fractional;
+        final internalTaxAmount =
+            ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+          itemTotalWithInternalTax - baseAmount,
+          taxFactor,
         );
 
-        // "item"
-        return {
-          'id': cartLogItem.id,
-          'type': cartLogItem.type.toString(),
-          'productId': itemModel.product.id,
-          'productName': itemModel.product.description,
-          'quantity': quantity,
-          'discount': 0,
-          'unitPrice': unitPrice,
-          'priceListId': job.priceListId,
-          'taxes': itemTaxes
-              .map((t) => {
-                    'id': t.id,
-                    'percentage': t.percentage,
-                    'amount': t.amount,
-                  })
-              .toList(),
-          'is_weighted': isWeighted ? "S" : "N",
-          'net_weight': isWeighted ? itemModel.product.netWeight : null,
-          'weight': isWeighted ? weightKg ?? 0.0 : null,
-        };
+        itemTaxes.add(TaxModel(
+          id: 7,
+          percentage: internalTaxRate,
+          amount: internalTaxAmount,
+          provinceId: null,
+        ));
       }
+
+      final isRemove = cartLogItem.type == 'remove';
+      final double signedTaxAmount = isRemove ? -taxAmount : taxAmount;
+
+      totalsByPercentage.update(
+        taxPercentage,
+        (prev) => prev + signedTaxAmount,
+        ifAbsent: () => signedTaxAmount,
+      );
+
+      return {
+        'id': cartLogItem.id,
+        'type': cartLogItem.type.toString(),
+        'productId': itemModel.product.id,
+        'productName': itemModel.product.description,
+        'quantity': quantity,
+        'discount': itemDiscountPct,
+        'unitPrice': unitPrice,
+        'priceListId': job.priceListId,
+        'taxes': itemTaxes
+            .map((t) => {
+                  'id': t.id,
+                  'percentage': t.percentage,
+                  'amount': t.amount,
+                })
+            .toList(),
+        'is_weighted': isWeighted ? "S" : "N",
+        'net_weight': isWeighted ? itemModel.product.netWeight : null,
+        'weight': isWeighted ? weightKg ?? 0.0 : null,
+      };
     }
 
     final logItems = job.logItems.map(serializeCartLogItem).toList();

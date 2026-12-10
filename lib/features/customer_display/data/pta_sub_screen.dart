@@ -404,7 +404,7 @@ class PtaSubScreen {
         }
         return 'TOTAL\n\$$total';
       case CustomerDisplayMode.payment:
-        return 'PAGAR\n\$${snap.totalConIva.toStringAsFixed(2)}';
+        return 'PAGAR\n\$${snap.amountDue.toStringAsFixed(2)}';
       case CustomerDisplayMode.done:
         return 'GRACIAS';
     }

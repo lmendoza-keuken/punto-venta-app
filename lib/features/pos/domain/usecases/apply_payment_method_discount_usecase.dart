@@ -76,6 +76,28 @@ class ApplyPaymentMethodDiscountUseCase {
     return adjustedTotal / baseTotal;
   }
 
+  /// % neto de medios sobre la venta (misma tasa que el prorrateo del ticket).
+  ///
+  /// Convención igual a [PaymentMethod.discount]: `>0` descuento, `<0` recargo.
+  /// En ticket itemLevel: `lineAdj = |neto| × (línea / base)` ≡ `línea × |%| / 100`.
+  static double netDiscountPercent({
+    required double baseTotal,
+    required double netAdjustment,
+  }) {
+    if (netAdjustment == 0 || baseTotal == 0) return 0.0;
+    return round2(-netAdjustment / baseTotal * 100);
+  }
+
+  /// Monto de desc./recargo de una línea (impresión itemLevel).
+  static double lineAdjustmentAmount({
+    required double lineBase,
+    required double baseTotal,
+    required double netAdjustment,
+  }) {
+    if (netAdjustment == 0 || baseTotal == 0 || lineBase <= 0) return 0.0;
+    return round2(netAdjustment.abs() * (lineBase / baseTotal));
+  }
+
   static double scaleTaxAmount(double amount, double factor) {
     if (factor == 1.0) return round2(amount);
     return round2(amount * factor);

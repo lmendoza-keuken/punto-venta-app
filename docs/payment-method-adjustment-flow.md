@@ -265,18 +265,39 @@ IVA' / IIBB' / percepciones / interno  × taxFactor
 
 Impuestos siempre × `adjusted/base` cuando hay neto ≠ 0, para alinear con el Total a cobrar.
 
-Payload `POST tickets/`: cada `paymentMethods[].amount` va **ajustado**; se envía `discount` con signo; el total del ticket es la suma a cobrar.
+Payload `POST tickets/`:
+
+| Campo | Valor |
+|-------|--------|
+| `paymentMethods[].amount` | **Ajustado** (ya con %) |
+| `paymentMethods[].discount` | % del medio (`>0` desc., `<0` recargo) |
+| `total` | Suma a cobrar (ajustada) |
+| `items[].unitPrice` | Precio **base** del producto |
+| `items[].discount` | Mismo % que usa el ticket para prorratear líneas itemLevel: `netDiscountPercent = -neto/base×100` (`ApplyPaymentMethodDiscountUseCase`). Un solo medio → coincide con el `%` del medio. |
+| `items[].taxes` / `totalTax` IVA | Montos **× taxFactor** (igual que PrintJob). IIBB / percep. / interno ya vienen escalados del PrintJob. |
 
 Cada envío guarda un dump local del JSON (y lo loguea en `ConfirmSale: ticket payload dump ok paths=...`):
 - **Android:** `Android/data/<package>/files/ticket_payloads/` (Device File Explorer → `files/ticket_payloads`)
 - **iOS/desktop:** documentos de la app / `ticket_payloads/` bajo cwd si escribible
 - Ejemplo de forma: [`docs/examples/ticket_payload_example.json`](examples/ticket_payload_example.json)
 
-`paymentMethods[].amount` = **ajustado** (ya con %); `discount` con signo; `total` = suma a cobrar.
+---
+
+## 8. Pantalla cliente (extra / LCD)
+
+En **carrito** se muestra Total venta (`totalConIva`).
+
+En **cobro** (`CustomerDisplayMode.payment`) el número grande es **Total a cobrar**
+(`adjustedTotal` / `amountDue`), sincronizado desde `CheckoutConfirmationCubit`
+vía `syncCustomerDisplayPayment`. Debajo del QR se muestra el monto del cobro QR
+(`qrAmount`, puede ser parcial).
+
+`CustomerDisplayPaymentTotalsBridge` conserva el ajuste cuando el sync de QR (MP/PVS)
+vuelve a empujar el snapshot sin pasar por el cubit.
 
 ---
 
-## 8. Respuestas rápidas
+## 9. Respuestas rápidas
 
 1. **¿Monto a pagar sale de Total venta o Total a cobrar?**  
    De **Total venta** (bases). El badge muestra el paso a ajustado.

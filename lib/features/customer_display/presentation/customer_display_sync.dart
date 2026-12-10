@@ -12,17 +12,24 @@ class CustomerDisplayQrBridge {
   static String? label;
   static String? payload;
   static String? detail;
+
+  /// Monto cobrado por el QR activo (MP/PVS), puede ser parcial.
+  static double? amount;
   static CustomerDisplayQrPhase phase = CustomerDisplayQrPhase.none;
 
   static void set({
     required String label,
     String? payload,
     String? detail,
+    double? amount,
     CustomerDisplayQrPhase phase = CustomerDisplayQrPhase.ready,
   }) {
     CustomerDisplayQrBridge.label = label;
     CustomerDisplayQrBridge.payload = payload;
     CustomerDisplayQrBridge.detail = detail;
+    if (amount != null) {
+      CustomerDisplayQrBridge.amount = amount;
+    }
     CustomerDisplayQrBridge.phase = phase;
   }
 
@@ -30,6 +37,7 @@ class CustomerDisplayQrBridge {
     label = null;
     payload = null;
     detail = null;
+    amount = null;
     phase = CustomerDisplayQrPhase.none;
   }
 
@@ -40,10 +48,33 @@ class CustomerDisplayQrBridge {
       phase != CustomerDisplayQrPhase.none;
 }
 
+/// Total a cobrar / neto de medios, para que sync de QR y binder no pierdan el ajuste.
+class CustomerDisplayPaymentTotalsBridge {
+  CustomerDisplayPaymentTotalsBridge._();
+
+  static double? adjustedTotal;
+  static double netAdjustment = 0;
+
+  static void set({
+    required double adjustedTotal,
+    double netAdjustment = 0,
+  }) {
+    CustomerDisplayPaymentTotalsBridge.adjustedTotal = adjustedTotal;
+    CustomerDisplayPaymentTotalsBridge.netAdjustment = netAdjustment;
+  }
+
+  static void clear() {
+    adjustedTotal = null;
+    netAdjustment = 0;
+  }
+}
+
 /// Empuja estado de pago (con QR si aplica) a la pantalla cliente.
 Future<void> syncCustomerDisplayPayment({
   required CartLoaded cart,
   required List<PaymentMethod> selectedPayments,
+  double? adjustedTotal,
+  double netAdjustment = 0,
   bool isProcessing = false,
   String? qrLabel,
   String? qrPayload,
@@ -55,6 +86,19 @@ Future<void> syncCustomerDisplayPayment({
   if (clearQr) {
     CustomerDisplayQrBridge.clear();
   }
+
+  if (adjustedTotal != null) {
+    CustomerDisplayPaymentTotalsBridge.set(
+      adjustedTotal: adjustedTotal,
+      netAdjustment: netAdjustment,
+    );
+  }
+
+  final resolvedAdjusted =
+      adjustedTotal ?? CustomerDisplayPaymentTotalsBridge.adjustedTotal;
+  final resolvedNet = adjustedTotal != null
+      ? netAdjustment
+      : CustomerDisplayPaymentTotalsBridge.netAdjustment;
 
   final qrPayment = findCustomerDisplayQrPayment(selectedPayments);
   final resolvedLabel = clearQr
@@ -74,6 +118,7 @@ Future<void> syncCustomerDisplayPayment({
       label: resolvedLabel,
       payload: resolvedPayload,
       detail: CustomerDisplayQrBridge.detail,
+      amount: CustomerDisplayQrBridge.amount,
       phase: CustomerDisplayQrBridge.phase == CustomerDisplayQrPhase.none
           ? CustomerDisplayQrPhase.ready
           : CustomerDisplayQrBridge.phase,
@@ -83,8 +128,11 @@ Future<void> syncCustomerDisplayPayment({
   final snapshot = CustomerDisplaySnapshot.fromCartLoaded(
     cart,
     mode: CustomerDisplayMode.payment,
+    adjustedTotal: resolvedAdjusted,
+    netAdjustment: resolvedNet,
     qrLabel: resolvedLabel,
     qrPayload: resolvedPayload,
+    qrAmount: clearQr ? null : CustomerDisplayQrBridge.amount,
     qrPhase: clearQr
         ? CustomerDisplayQrPhase.none
         : CustomerDisplayQrBridge.phase,
@@ -99,6 +147,7 @@ Future<void> syncCustomerDisplayQr({
   required CartLoaded cart,
   required String label,
   required String payload,
+  double? amount,
   CustomerDisplayQrPhase phase = CustomerDisplayQrPhase.ready,
 }) async {
   final service = di.sl<CustomerDisplayService>();
@@ -108,14 +157,18 @@ Future<void> syncCustomerDisplayQr({
   CustomerDisplayQrBridge.set(
     label: label,
     payload: payload,
+    amount: amount,
     phase: phase,
   );
 
   final snapshot = CustomerDisplaySnapshot.fromCartLoaded(
     cart,
     mode: CustomerDisplayMode.payment,
+    adjustedTotal: CustomerDisplayPaymentTotalsBridge.adjustedTotal,
+    netAdjustment: CustomerDisplayPaymentTotalsBridge.netAdjustment,
     qrLabel: label,
     qrPayload: payload,
+    qrAmount: CustomerDisplayQrBridge.amount,
     qrPhase: phase,
   );
   await service.sync(snapshot);
@@ -130,6 +183,7 @@ Future<void> syncCustomerDisplayQrPhase({
   required CustomerDisplayQrPhase phase,
   String? payload,
   String? detail,
+  double? amount,
   /// MP pending oculta el QR; PVS pending lo mantiene.
   bool clearPayload = false,
 }) async {
@@ -146,14 +200,18 @@ Future<void> syncCustomerDisplayQrPhase({
     label: label,
     payload: resolvedPayload,
     detail: detail,
+    amount: amount,
     phase: phase,
   );
 
   final snapshot = CustomerDisplaySnapshot.fromCartLoaded(
     cart,
     mode: CustomerDisplayMode.payment,
+    adjustedTotal: CustomerDisplayPaymentTotalsBridge.adjustedTotal,
+    netAdjustment: CustomerDisplayPaymentTotalsBridge.netAdjustment,
     qrLabel: label,
     qrPayload: resolvedPayload,
+    qrAmount: CustomerDisplayQrBridge.amount,
     qrPhase: phase,
     qrDetail: detail,
   );
@@ -174,6 +232,15 @@ Future<void> clearCustomerDisplayQr({
     mode: cart.items.isEmpty
         ? CustomerDisplayMode.idle
         : CustomerDisplayMode.payment,
+    adjustedTotal: cart.items.isEmpty
+        ? null
+        : CustomerDisplayPaymentTotalsBridge.adjustedTotal,
+    netAdjustment: cart.items.isEmpty
+        ? 0
+        : CustomerDisplayPaymentTotalsBridge.netAdjustment,
   );
+  if (cart.items.isEmpty) {
+    CustomerDisplayPaymentTotalsBridge.clear();
+  }
   await service.sync(snapshot);
 }

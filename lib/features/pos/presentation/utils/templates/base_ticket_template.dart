@@ -254,11 +254,6 @@ abstract class BaseTicketTemplate {
     final showLineAdjustments =
         itemLevel && printJob.hasPaymentAdjustment;
     final baseTotalForShare = printJob.effectiveBaseTotal;
-    final absNetAdjustment = printJob.hasPaymentAdjustment
-        ? ApplyPaymentMethodDiscountUseCase.round2(
-            printJob.paymentAdjustmentNet.abs(),
-          )
-        : 0.0;
     final isSurcharge = printJob.hasPaymentSurcharge;
 
     for (final entry in entries) {
@@ -303,9 +298,11 @@ abstract class BaseTicketTemplate {
         final lineBase = isWeighted
             ? lineBasePrice * (item.weightKg ?? 0.0)
             : lineBasePrice * item.quantity;
-        final lineShare = lineBase / baseTotalForShare;
-        final lineAdj = ApplyPaymentMethodDiscountUseCase.round2(
-          absNetAdjustment * lineShare,
+        // Misma tasa que `items[].discount` del payload (netDiscountPercent).
+        final lineAdj = ApplyPaymentMethodDiscountUseCase.lineAdjustmentAmount(
+          lineBase: lineBase,
+          baseTotal: baseTotalForShare,
+          netAdjustment: printJob.paymentAdjustmentNet,
         );
         if (lineAdj > 0) {
           commands.add(

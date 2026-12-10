@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/core/utils/extensions.dart';
 import 'package:punto_venta_app/features/customer_display/domain/customer_display_snapshot.dart';
+import 'package:punto_venta_app/features/customer_display/presentation/widgets/customer_display_brand_footer.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/product/product_image.dart';
 
 /// Vista Flutter fija **320×240** para el LCD SPI del PTA0130.
@@ -98,25 +99,13 @@ class _PaymentLcd extends StatelessWidget {
     return Column(
       children: [
         Expanded(child: _buildBody()),
-        const Padding(
-          padding: EdgeInsets.only(bottom: 6),
-          child: Text(
-            'www.keuken.com.ar',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white70,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.3,
-            ),
-          ),
-        ),
+        const CustomerDisplayBrandFooter(compact: true, lightOnDark: true),
       ],
     );
   }
 
   Widget _buildBody() {
-    final total = snapshot.totalConIva.formatToCurrency();
+    final total = snapshot.amountDue.formatToCurrency();
     final qrLabel = snapshot.qrLabel?.trim();
     final payload = snapshot.qrPayload?.trim();
     final hasPayload = payload != null && payload.isNotEmpty;
@@ -195,7 +184,12 @@ class _PaymentLcd extends StatelessWidget {
             Expanded(
               flex: 5,
               child: hasPayload
-                  ? _LcdQrBox(data: payload, label: qrLabel)
+                  ? _LcdQrBox(
+                      data: payload,
+                      label: qrLabel,
+                      amountLabel: (snapshot.qrAmount ?? snapshot.amountDue)
+                          .formatToCurrency(),
+                    )
                   : _LcdQrPlaceholder(label: qrLabel),
             ),
           ],
@@ -381,7 +375,7 @@ class _DoneLcd extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Text(
-              snapshot.totalConIva.formatToCurrency(),
+              snapshot.amountDue.formatToCurrency(),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 40,
@@ -397,10 +391,15 @@ class _DoneLcd extends StatelessWidget {
 }
 
 class _LcdQrBox extends StatelessWidget {
-  const _LcdQrBox({required this.data, required this.label});
+  const _LcdQrBox({
+    required this.data,
+    required this.label,
+    this.amountLabel,
+  });
 
   final String data;
   final String label;
+  final String? amountLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -437,6 +436,19 @@ class _LcdQrBox extends StatelessWidget {
                 ),
               ),
             ),
+            if (amountLabel != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                amountLabel!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF0F766E),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ],
         ),
       ),
