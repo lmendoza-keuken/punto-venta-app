@@ -98,6 +98,19 @@ class ApplyPaymentMethodDiscountUseCase {
     return round2(netAdjustment.abs() * (lineBase / baseTotal));
   }
 
+  /// Delta de un medio cuando [PaymentMethod.amount] ya es el cobrado (ajustado).
+  /// Positivo = recargo; negativo = descuento; `0` si no aplica.
+  ///
+  /// Usa [PaymentMethod.discount] crudo (histórico del ticket), no el efectivo
+  /// por día — la reimpresión debe reflejar lo cobrado.
+  static double paymentAdjustmentDelta(PaymentMethod payment) {
+    final discount = payment.discount ?? 0.0;
+    final amount = payment.amount;
+    if (discount == 0 || amount == null) return 0.0;
+    final base = baseFromAdjusted(amount, discount);
+    return round2(amount - base);
+  }
+
   static double scaleTaxAmount(double amount, double factor) {
     if (factor == 1.0) return round2(amount);
     return round2(amount * factor);
@@ -122,7 +135,7 @@ class ApplyPaymentMethodDiscountUseCase {
 
     for (final pm in payments) {
       final baseAmount = pm.amount ?? 0.0;
-      final adjustedAmount = applyToAmount(baseAmount, pm.discount);
+      final adjustedAmount = applyToAmount(baseAmount, pm.effectiveDiscount());
       adjustments.add(
         PaymentMethodAdjustment(
           payment: pm,
@@ -145,12 +158,18 @@ class ApplyPaymentMethodDiscountUseCase {
 
   /// Returns payment methods with [PaymentMethod.amount] set to the
   /// **adjusted** (collected) amount for invoice / ProcessSale payload.
+  ///
+  /// También fija [PaymentMethod.discount] al % **efectivo de hoy** (0 si el
+  /// día no está habilitado) para que ticket/payload reflejen lo cobrado.
   List<PaymentMethod> toAdjustedPaymentMethods(
     PaymentAdjustmentResult result,
   ) {
     return result.payments
         .map(
-          (a) => a.payment.copyWith(amount: a.adjustedAmount),
+          (a) => a.payment.copyWith(
+            amount: a.adjustedAmount,
+            discount: a.payment.effectiveDiscount() ?? 0,
+          ),
         )
         .toList();
   }

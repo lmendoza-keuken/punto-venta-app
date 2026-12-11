@@ -4,6 +4,7 @@ import 'package:punto_venta_app/core/constants/ticket_template_types.dart';
 import 'package:punto_venta_app/core/utils/extensions.dart';
 import 'package:punto_venta_app/core/utils/utils.dart' as utils;
 import 'package:punto_venta_app/features/pos/domain/entities/cart_log_entry.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/print_job.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
@@ -241,20 +242,57 @@ abstract class BaseTicketTemplate {
     return commands;
   }
 
+  /// Medios del ticket (lista o el único `paymentMethod`).
+  List<PaymentMethod> _printPaymentMethods() {
+    if (printJob.paymentMethods != null &&
+        printJob.paymentMethods!.isNotEmpty) {
+      return printJob.paymentMethods!;
+    }
+    final single = printJob.paymentMethod;
+    return single == null ? const [] : [single];
+  }
+
+  /// Modo del medio. No usar el modo global del PrintJob: en multi-método
+  /// pisaba configs distintas (p. ej. efectivo itemLevel + tarjeta footer).
+  PaymentAdjustmentDisplayMode _modeFor(PaymentMethod pm) =>
+      pm.adjustmentDisplayMode ?? kDefaultPaymentAdjustmentDisplayMode;
+
   /// Construye la sección de ítems a partir del log de altas/bajas.
+  ///
+  /// Cada medio aplica **su** modo a la vez:
+  /// - `itemInline` → absorbe su delta en el precio del ítem
+  /// - `itemLevel` → línea de desc./recargo debajo del ítem (prorrateo de su delta)
+  /// - `footer` → no toca ítems (va al pie / bajo el método)
   List<TicketCommand> buildItemsDetailed({required bool showPricesWithTax}) {
     final commands = <TicketCommand>[
       TicketCommand.alignment(TicketAlignment.left),
     ];
     final entries = _printableLogEntries();
-    final itemLevel = printJob.paymentAdjustmentDisplayMode ==
-        PaymentAdjustmentDisplayMode.itemLevel;
-    // Descuento y recargo: mismos modos (itemLevel / footer). Precios en base;
-    // el ajuste se imprime como línea(s), no se absorbe inflando ítems.
-    final showLineAdjustments =
-        itemLevel && printJob.hasPaymentAdjustment;
+    final methods = _printPaymentMethods();
     final baseTotalForShare = printJob.effectiveBaseTotal;
-    final isSurcharge = printJob.hasPaymentSurcharge;
+
+    var inlineNet = 0.0;
+    final itemLevelDeltas = <double>[];
+    for (final pm in methods) {
+      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(pm);
+      if (delta == 0) continue;
+      switch (_modeFor(pm)) {
+        case PaymentAdjustmentDisplayMode.itemInline:
+          inlineNet += delta;
+        case PaymentAdjustmentDisplayMode.itemLevel:
+          itemLevelDeltas.add(delta);
+        case PaymentAdjustmentDisplayMode.footer:
+          break;
+      }
+    }
+    inlineNet = ApplyPaymentMethodDiscountUseCase.round2(inlineNet);
+    final absorbInPrice = inlineNet != 0 && baseTotalForShare > 0;
+    final inlineDiscountPct = absorbInPrice
+        ? ApplyPaymentMethodDiscountUseCase.netDiscountPercent(
+            baseTotal: baseTotalForShare,
+            netAdjustment: inlineNet,
+          )
+        : 0.0;
 
     for (final entry in entries) {
       final item = entry.item;
@@ -270,11 +308,17 @@ abstract class BaseTicketTemplate {
       commands.add(TicketCommand.feedLine());
 
       final basePrice = item.product.price ?? 0;
-      final displayPrice = getDisplayUnitPrice(
+      var displayPrice = getDisplayUnitPrice(
         item,
         basePrice,
         showPricesWithTax: showPricesWithTax,
       );
+      if (absorbInPrice) {
+        displayPrice = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+          displayPrice,
+          inlineDiscountPct,
+        );
+      }
       final isWeighted = item.isWeighted == true;
       final lineTotal = isWeighted
           ? displayPrice * (item.weightKg ?? 0.0)
@@ -289,7 +333,7 @@ abstract class BaseTicketTemplate {
       final qtyPriceLabel = '  $qtyLabel x ${displayPrice.formatToCurrency()}';
       commands.add(TicketCommand.lineWithValue(qtyPriceLabel, totalLabel));
 
-      if (showLineAdjustments && isAdd && baseTotalForShare > 0) {
+      if (isAdd && baseTotalForShare > 0 && itemLevelDeltas.isNotEmpty) {
         final lineBasePrice = getDisplayUnitPrice(
           item,
           basePrice,
@@ -298,13 +342,14 @@ abstract class BaseTicketTemplate {
         final lineBase = isWeighted
             ? lineBasePrice * (item.weightKg ?? 0.0)
             : lineBasePrice * item.quantity;
-        // Misma tasa que `items[].discount` del payload (netDiscountPercent).
-        final lineAdj = ApplyPaymentMethodDiscountUseCase.lineAdjustmentAmount(
-          lineBase: lineBase,
-          baseTotal: baseTotalForShare,
-          netAdjustment: printJob.paymentAdjustmentNet,
-        );
-        if (lineAdj > 0) {
+        for (final pmDelta in itemLevelDeltas) {
+          final lineAdj = ApplyPaymentMethodDiscountUseCase.lineAdjustmentAmount(
+            lineBase: lineBase,
+            baseTotal: baseTotalForShare,
+            netAdjustment: pmDelta,
+          );
+          if (lineAdj <= 0) continue;
+          final isSurcharge = pmDelta > 0;
           commands.add(
             TicketCommand.lineWithValue(
               isSurcharge ? '  Recargo' : '  Descuento',
@@ -323,38 +368,52 @@ abstract class BaseTicketTemplate {
     return commands;
   }
 
-  List<TicketCommand> _paymentAdjustmentTotalLines() {
+  /// Subtotal + líneas de desc./recargo al pie **solo** para medios en `footer`.
+  ///
+  /// Subtotal = TOTAL − Σ deltas `footer` (= suma visual de ítems con
+  /// `itemLevel` / `itemInline` ya aplicados). Así no depende de re-sumar
+  /// modos que a veces no viajan en el PrintJob.
+  List<TicketCommand> buildPaymentAdjustmentTotalLines() {
     final commands = <TicketCommand>[];
-    final net = printJob.paymentAdjustmentNet;
-    if (net == 0) return commands;
+    final footerDeltas = <({String label, double delta})>[];
 
-    final isSurcharge = net > 0;
-    final absNet = ApplyPaymentMethodDiscountUseCase.round2(net.abs());
+    for (final pm in _printPaymentMethods()) {
+      if (_modeFor(pm) != PaymentAdjustmentDisplayMode.footer) continue;
+      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(pm);
+      if (delta == 0) continue;
+      final isSurcharge = delta > 0;
+      footerDeltas.add((
+        label: isSurcharge
+            ? 'Recargo ${pm.shortDescription}:'
+            : 'Descuento ${pm.shortDescription}:',
+        delta: delta,
+      ));
+    }
+
+    if (footerDeltas.isEmpty) return commands;
+
+    final footerNet = ApplyPaymentMethodDiscountUseCase.round2(
+      footerDeltas.fold<double>(0, (sum, e) => sum + e.delta),
+    );
+    // 38.425,05 − 2.403,27 = 36.021,78 (= 19122−1111.11 + 19122−1111.11).
+    final itemsSubtotal = ApplyPaymentMethodDiscountUseCase.round2(
+      printJob.total - footerNet,
+    );
 
     commands.add(
       TicketCommand.lineWithValue(
         'Subtotal:',
-        printJob.effectiveBaseTotal.formatToCurrency(),
+        itemsSubtotal.formatToCurrency(),
       ),
     );
 
-    final mode = printJob.paymentAdjustmentDisplayMode;
-    final footerLabel = isSurcharge
-        ? 'Recargo medios de pago:'
-        : 'Descuento medios de pago:';
-    final shortLabel = isSurcharge ? 'Recargo:' : 'Descuento:';
-    final money = isSurcharge
-        ? '+${absNet.formatToCurrency()}'
-        : '-${absNet.formatToCurrency()}';
-
-    if (mode == PaymentAdjustmentDisplayMode.footer) {
-      commands.add(TicketCommand.lineWithValue(footerLabel, money));
-      commands.add(TicketCommand.feedLine());
-      return commands;
+    for (final entry in footerDeltas) {
+      final money = entry.delta > 0
+          ? '+${entry.delta.abs().formatToCurrency()}'
+          : '-${entry.delta.abs().formatToCurrency()}';
+      commands.add(TicketCommand.lineWithValue(entry.label, money));
     }
 
-    // itemLevel: resumen al pie (las líneas por ítem ya se imprimieron arriba).
-    commands.add(TicketCommand.lineWithValue(shortLabel, money));
     commands.add(TicketCommand.feedLine());
     return commands;
   }
@@ -423,7 +482,7 @@ abstract class BaseTicketTemplate {
     // commands.add(TicketCommand.text(buildSeparator('_')));
     commands.add(TicketCommand.feedLine());
 
-    commands.addAll(_paymentAdjustmentTotalLines());
+    commands.addAll(buildPaymentAdjustmentTotalLines());
 
     if (printJob.receivedAmount != null && printJob.change != null) {
       final receivedAmount = printJob.receivedAmount!.formatToCurrency();
@@ -465,7 +524,7 @@ abstract class BaseTicketTemplate {
   List<TicketCommand> buildSimplifiedTotals() {
     final commands = <TicketCommand>[];
 
-    commands.addAll(_paymentAdjustmentTotalLines());
+    commands.addAll(buildPaymentAdjustmentTotalLines());
 
     if (printJob.receivedAmount != null && printJob.change != null) {
       final receivedAmount = printJob.receivedAmount!.formatToCurrency();
@@ -519,14 +578,15 @@ abstract class BaseTicketTemplate {
         commands.add(TicketCommand.text("Metodos de pago:"));
         commands.add(TicketCommand.feedLine());
         for (final pm in printJob.paymentMethods!) {
-          final amountStr = pm.amount!.formatToCurrency();
+          final amountStr = (pm.amount ?? 0).formatToCurrency();
           commands.add(TicketCommand.text("  - ${pm.description}: $amountStr"));
           commands.add(TicketCommand.feedLine());
         }
       } else {
+        final pm = printJob.paymentMethod;
         commands.add(
           TicketCommand.text(
-            "Metodo de pago: ${printJob.paymentMethod?.description ?? 'Efectivo'}",
+            "Metodo de pago: ${pm?.description ?? 'Efectivo'}",
           ),
         );
         commands.add(TicketCommand.feedLine());

@@ -12,10 +12,14 @@ abstract class ItemTicketModel with _$ItemTicketModel {
     @JsonKey(name: 'id') String? id,
     @JsonKey(name: 'type') String? type,
     @JsonKey(name: 'productId') int? productId,
-    @JsonKey(name: 'productName') String? productName, 
+    @JsonKey(name: 'productName') String? productName,
     @JsonKey(name: 'quantity') int? quantity,
+    /// % neto de medios (= root `discount` / `netDiscountPercent`).
     @JsonKey(name: 'discount') double? discount,
+    /// Precio unitario ya con % neto de medios aplicado.
     @JsonKey(name: 'unitPrice') double? unitPrice,
+    /// Precio unitario base (antes del % de medios).
+    @JsonKey(name: 'originalUnitPrice') double? originalUnitPrice,
     @JsonKey(name: 'priceListId') int? priceListId,
     @JsonKey(name: 'taxes', toJson: _taxesToJson) List<TaxModel>? taxes,
     @JsonKey(name: 'is_weighted') String? isWeighted,

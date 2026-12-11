@@ -21,6 +21,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method_conf
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_branches_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_pdv_config_usecase.dart';
+import 'package:punto_venta_app/features/pos/data/datasources/payment_adjustment_display_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/pdv_local_datasource.dart';
 import 'package:punto_venta_app/injection_container.dart' as di;
 import 'checkout_confirmation_state.dart';
@@ -165,7 +166,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
           ApplyPaymentMethodDiscountUseCase.round2(totalAmount);
       final fullAdjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         saleTotal,
-        first.discount,
+        first.effectiveDiscount(),
       );
       final isCash = _isCashMethod(first);
       final double collected;
@@ -174,14 +175,14 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       } else {
         collected = ApplyPaymentMethodDiscountUseCase.applyToAmount(
           first.amount ?? saleTotal,
-          first.discount,
+          first.effectiveDiscount(),
         );
       }
       final isPartial = collected < fullAdjusted - 0.009;
       if (isPartial && collected > 0.009) {
         final firstBase = ApplyPaymentMethodDiscountUseCase.baseFromAdjusted(
           collected,
-          first.discount,
+          first.effectiveDiscount(),
         );
         final clamped =
             firstBase > saleTotal ? saleTotal : firstBase;
@@ -228,7 +229,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       final last = updated[0];
       final lastAdjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         last.amount ?? 0.0,
-        last.discount,
+        last.effectiveDiscount(),
       );
       if (_isCashMethod(last)) {
         final keptReceived = last.receivedAmount ?? lastAdjusted;
@@ -337,7 +338,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final currentBase = pm.amount ?? 0.0;
     final currentAdjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
       currentBase,
-      pm.discount,
+      pm.effectiveDiscount(),
     );
 
     // Evita glitch de miles (38.244 → 38,24 / 39.896 → 39,89) por parseo.
@@ -360,7 +361,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
 
     final base = ApplyPaymentMethodDiscountUseCase.baseFromAdjusted(
       collected,
-      pm.discount,
+      pm.effectiveDiscount(),
     );
     updated[index] = pm.copyWith(
       amount: base,
@@ -582,12 +583,29 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         ? state.selectedPayments
         : (fallbackPaymentMethod != null ? [fallbackPaymentMethod] : null);
 
+    final displayPrefs =
+        di.sl<PaymentAdjustmentDisplayLocalDataSource>();
+    List<PaymentMethod>? paymentsWithModes = payments;
+    if (payments != null) {
+      paymentsWithModes = payments
+          .map((pm) {
+            final local = displayPrefs.prefsForSync(pm.id);
+            return pm.copyWith(
+              adjustmentDisplayMode:
+                  pm.adjustmentDisplayMode ?? local.displayMode,
+              discountEnabledWeekdays: pm.discountEnabledWeekdays ??
+                  local.enabledWeekdays,
+            );
+          })
+          .toList(growable: false);
+    }
+
     final derived = _derivePaymentTotals(
-      payments ?? const <PaymentMethod>[],
+      paymentsWithModes ?? const <PaymentMethod>[],
       state.totalAmount,
       source: 'buildProcessSaleEvent',
     );
-    final adjustedPayments = payments == null
+    final adjustedPayments = paymentsWithModes == null
         ? null
         : const ApplyPaymentMethodDiscountUseCase()
             .toAdjustedPaymentMethods(derived.adjustment);
@@ -610,9 +628,8 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       adjustedTotal: derived.adjustedTotal,
       paymentAdjustmentNet: derived.netAdjustment,
       paymentAdjustmentDisplayMode:
-          PaymentAdjustmentDisplayModeX.fromStorage(
-        _pdvConfig?.paymentAdjustmentDisplayMode,
-        fallback: kDefaultPaymentAdjustmentDisplayMode,
+          PaymentAdjustmentDisplayModeX.resolveFromPayments(
+        paymentsWithModes ?? const <PaymentMethod>[],
       ),
     );
     ConfirmSaleFlowLog.step(

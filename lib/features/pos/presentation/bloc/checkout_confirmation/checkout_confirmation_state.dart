@@ -64,7 +64,7 @@ class CheckoutConfirmationState extends Equatable {
       if (!_isCash(pm)) continue;
       final adjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         pm.amount ?? 0.0,
-        pm.discount,
+        pm.effectiveDiscount(),
       );
       return pm.receivedAmount ?? adjusted;
     }
@@ -94,7 +94,7 @@ class CheckoutConfirmationState extends Equatable {
             ? adjustedTotal
             : ApplyPaymentMethodDiscountUseCase.applyToAmount(
                 totalAmount,
-                pm.discount,
+                pm.effectiveDiscount(),
               );
         final received = pm.receivedAmount ?? expected;
         final gap = ApplyPaymentMethodDiscountUseCase.round2(
@@ -104,11 +104,11 @@ class CheckoutConfirmationState extends Equatable {
       }
       final expected = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         totalAmount,
-        pm.discount,
+        pm.effectiveDiscount(),
       );
       final current = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         pm.amount ?? 0.0,
-        pm.discount,
+        pm.effectiveDiscount(),
       );
       final gap = ApplyPaymentMethodDiscountUseCase.round2(expected - current);
       return gap > 0.009 ? gap : 0.0;

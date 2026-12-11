@@ -11,6 +11,9 @@ abstract class PaymentMethodRequestModel with _$PaymentMethodRequestModel {
     @JsonKey(name: 'id') int? id,
     @JsonKey(name: 'amount') double? amount,
     @JsonKey(name: 'discount') double? discount,
+    /// Cómo se muestra el desc./recargo en ticket:
+    /// `footer` | `itemInline` | `itemLevel`.
+    @JsonKey(name: 'discountMode') String? discountMode,
     @JsonKey(name: 'details') PaymentMethodDetailRequest? details,
   }) = _PaymentMethodRequestModel;
 

@@ -190,6 +190,10 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
       cae: ticketToUse.cae,
       caeDueDate: ticketToUse.caeDueDate,
       caeQrCode: ticketToUse.caeQrCode,
+      baseTotal: ticketToUse.baseTotal,
+      paymentAdjustmentNet: ticketToUse.paymentAdjustmentNet,
+      paymentAdjustmentDisplayMode:
+          ticketToUse.paymentAdjustmentDisplayMode,
     );
 
     if (mounted) {
@@ -570,6 +574,9 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
       caeDueDate: _printJob!.caeDueDate,
       caeQrCode: _printJob!.caeQrCode,
       paymentMethods: _printJob!.paymentMethods,
+      baseTotal: _printJob!.baseTotal,
+      paymentAdjustmentNet: _printJob!.paymentAdjustmentNet,
+      paymentAdjustmentDisplayMode: _printJob!.paymentAdjustmentDisplayMode,
     );
 
     // Disparar evento de impresión

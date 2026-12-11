@@ -250,12 +250,19 @@ taxFactor = adjustedTotal / baseTotal
 IVA' / IIBB' / percepciones / interno  × taxFactor
 ```
 
-**Descuento y recargo** usan el mismo modo de impresión (`PaymentAdjustmentDisplayMode`), configurable en **Configurar PDV → Ticket / medios de pago** (preferencia local del PDV):
+**Días habilitados:** en **Configurar Métodos de Pago** cada medio elige qué días de la semana aplica el % (default: todos). Si hoy no está en la lista, el cobro usa % = 0 (sin desc./recargo).
+
+**Descuento y recargo** usan el modo de impresión (`PaymentAdjustmentDisplayMode`) configurable **por medio de pago** en **Configurar Métodos de Pago**. En multi-método **cada medio aplica su modo a la vez** (no se elige un solo ganador):
 
 | Modo | Ítems | Líneas |
 |------|--------|--------|
-| **`itemLevel`** (default) | Precios **base** | Desc./Recargo prorrateado bajo cada ítem + resumen al pie |
-| **`footer`** | Precios **base** | Una sola línea `Descuento/Recargo medios de pago` al pie |
+| **`itemLevel`** (default) | Precios **base** | Desc./Recargo de **ese** medio prorrateado **debajo de cada ítem** (no va al desglose del pie) |
+| **`itemInline`** | Absorbe el delta de **ese** medio en el precio | Sin líneas extra de ese medio |
+| **`footer`** | No toca precios de ítem | Solo línea al pie de **ese** medio (no se repite bajo “Métodos de pago”) |
+
+Al pie, si hay medios `footer`, el **Subtotal** = `TOTAL − Σ deltas footer` (equivale a la suma de ítems con `itemLevel`/`itemInline` ya aplicados).
+
+Ejemplo: efectivo `itemLevel` (−$2.222,22) + tarjeta `footer` (+$2.403,27) → ítems con descuento; Subtotal $36.021,78; Recargo TARJETA; TOTAL $38.425,05.
 
 | Situación | Impuestos en PrintJob |
 |-----------|------------------------|
@@ -271,10 +278,13 @@ Payload `POST tickets/`:
 |-------|--------|
 | `paymentMethods[].amount` | **Ajustado** (ya con %) |
 | `paymentMethods[].discount` | % del medio (`>0` desc., `<0` recargo) |
+| `paymentMethods[].discountMode` | `footer` \| `itemInline` \| `itemLevel` (preferencia del medio) |
+| `discount` (root) | % neto de medios (siempre; sirve para reimpresión / `baseTotal`) |
 | `total` | Suma a cobrar (ajustada) |
-| `items[].unitPrice` | Precio **base** del producto |
-| `items[].discount` | Mismo % que usa el ticket para prorratear líneas itemLevel: `netDiscountPercent = -neto/base×100` (`ApplyPaymentMethodDiscountUseCase`). Un solo medio → coincide con el `%` del medio. |
-| `items[].taxes` / `totalTax` IVA | Montos **× taxFactor** (igual que PrintJob). IIBB / percep. / interno ya vienen escalados del PrintJob. |
+| `items[].originalUnitPrice` | Precio **base** del producto |
+| `items[].unitPrice` | Precio **ajustado**: `base × (1 − discount%/100)` |
+| `items[].discount` | `netDiscountPercent = -neto/base×100` (mismo que root `discount`) |
+| `items[].taxes` / `totalTax` IVA | Sobre la base × taxFactor. IIBB / percep. / interno ya vienen escalados del PrintJob. |
 
 Cada envío guarda un dump local del JSON (y lo loguea en `ConfirmSale: ticket payload dump ok paths=...`):
 - **Android:** `Android/data/<package>/files/ticket_payloads/` (Device File Explorer → `files/ticket_payloads`)
@@ -294,6 +304,17 @@ vía `syncCustomerDisplayPayment`. Debajo del QR se muestra el monto del cobro Q
 
 `CustomerDisplayPaymentTotalsBridge` conserva el ajuste cuando el sync de QR (MP/PVS)
 vuelve a empujar el snapshot sin pasar por el cubit.
+
+### Reimpresión (reportes / preview)
+
+Al leer el ticket (`InvoicePayload` → `CompletedOrder`):
+
+- `discount` + `total` → `baseTotal` / `paymentAdjustmentNet`
+- `paymentMethods[].discountMode` → `paymentAdjustmentDisplayMode`
+- `items[].originalUnitPrice` → precio de producto para el template (base)
+
+La preview arma el `PrintJob` con esos campos para imprimir igual que la primera vez
+(`footer` / `itemInline` / `itemLevel`).
 
 ---
 

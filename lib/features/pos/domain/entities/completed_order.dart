@@ -3,6 +3,7 @@ import 'package:punto_venta_app/core/constants/ticket_template_types.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/cart_log_entry.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/client.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'cart_item.dart';
 
 class CompletedOrder extends Equatable {
@@ -42,6 +43,15 @@ class CompletedOrder extends Equatable {
   final String? caeDueDate;
   final String? caeQrCode;
 
+  /// Total venta antes del % neto de medios (para reimpresión igual al original).
+  final double? baseTotal;
+
+  /// `total - baseTotal` (positivo = recargo neto).
+  final double paymentAdjustmentNet;
+
+  /// Cómo se imprimió el desc./recargo la primera vez.
+  final PaymentAdjustmentDisplayMode paymentAdjustmentDisplayMode;
+
   const CompletedOrder({
     required this.id,
     required this.orderNumber,
@@ -78,6 +88,10 @@ class CompletedOrder extends Equatable {
     this.cae,
     this.caeDueDate,
     this.caeQrCode,
+    this.baseTotal,
+    this.paymentAdjustmentNet = 0.0,
+    this.paymentAdjustmentDisplayMode =
+        kDefaultPaymentAdjustmentDisplayMode,
   });
 
   bool matchesReportSearch(String query) {
@@ -140,6 +154,9 @@ class CompletedOrder extends Equatable {
     String? cae,
     String? caeDueDate,
     String? caeQrCode,
+    double? baseTotal,
+    double? paymentAdjustmentNet,
+    PaymentAdjustmentDisplayMode? paymentAdjustmentDisplayMode,
   }) {
     return CompletedOrder(
       id: id ?? this.id,
@@ -177,6 +194,11 @@ class CompletedOrder extends Equatable {
       cae: cae ?? this.cae,
       caeDueDate: caeDueDate ?? this.caeDueDate,
       caeQrCode: caeQrCode ?? this.caeQrCode,
+      baseTotal: baseTotal ?? this.baseTotal,
+      paymentAdjustmentNet:
+          paymentAdjustmentNet ?? this.paymentAdjustmentNet,
+      paymentAdjustmentDisplayMode: paymentAdjustmentDisplayMode ??
+          this.paymentAdjustmentDisplayMode,
     );
   }
 
@@ -217,5 +239,8 @@ class CompletedOrder extends Equatable {
         cae,
         caeDueDate,
         caeQrCode,
+        baseTotal,
+        paymentAdjustmentNet,
+        paymentAdjustmentDisplayMode,
       ];
 }

@@ -18,7 +18,9 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 import 'package:punto_venta_app/features/pos/domain/repositories/completed_orders_repository.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/payment_method_repository.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/tax_repository.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/manage_cart_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/pvs_qr_mock.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/ticket_template_resolver.dart';
 
@@ -447,6 +449,10 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
 
       return base.copyWith(
         amount: reqPm.amount,
+        discount: reqPm.discount,
+        adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
+          reqPm.discountMode,
+        ),
         details: hasDetails
             ? PaymentMethodDetails(
                 accountOwner: reqPm.details?.accountOwner,
@@ -466,6 +472,27 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     // Generate order number from ticketId or timestamp
     final orderNumber = ticket.ticketId ??
         'ORD-${DateTime.parse(ticket.timestamp).millisecondsSinceEpoch}';
+
+    // Restaura ajuste de medios para reimprimir igual que el ticket original.
+    final netDiscountPct = ticket.discount;
+    final resolvedBaseTotal = netDiscountPct.abs() < 0.0001
+        ? ticket.total
+        : ApplyPaymentMethodDiscountUseCase.baseFromAdjusted(
+            ticket.total,
+            netDiscountPct,
+          );
+    final paymentAdjustmentNet = ApplyPaymentMethodDiscountUseCase.round2(
+      ticket.total - resolvedBaseTotal,
+    );
+    String? modeRaw;
+    for (final pm in ticket.paymentMethods) {
+      if (pm.discountMode != null && pm.discountMode!.trim().isNotEmpty) {
+        modeRaw = pm.discountMode;
+        break;
+      }
+    }
+    final paymentAdjustmentDisplayMode =
+        PaymentAdjustmentDisplayModeX.fromStorage(modeRaw);
 
     return CompletedOrder(
       id: ticket.ticketId ??
@@ -501,6 +528,9 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
       cae: ticket.cae,
       caeDueDate: ticket.caeDueDate,
       caeQrCode: ticket.caeQrCode,
+      baseTotal: resolvedBaseTotal,
+      paymentAdjustmentNet: paymentAdjustmentNet,
+      paymentAdjustmentDisplayMode: paymentAdjustmentDisplayMode,
     );
   }
 
@@ -527,7 +557,11 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     final productId = (itemJson['productId'] as num).toInt();
     final productName = itemJson['productName'] as String? ?? '';
     final quantity = (itemJson['quantity'] as num?)?.toInt() ?? 0;
+    // Para reimpresión: precio base (original); unitPrice del payload ya viene prorrateado.
+    final originalUnitPrice =
+        (itemJson['originalUnitPrice'] as num?)?.toDouble();
     final unitPriceNet = (itemJson['unitPrice'] as num?)?.toDouble() ?? 0.0;
+    final priceForPrint = originalUnitPrice ?? unitPriceNet;
     final isWeighted = itemJson['is_weighted'] == 'S';
     final weightKg =
         isWeighted ? (itemJson['weight'] as num?)?.toDouble() : null;
@@ -543,7 +577,7 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     final productModel = ProductModel(
       id: productId,
       description: productName,
-      price: unitPriceNet,
+      price: priceForPrint,
       vat: taxPercentage,
       netWeight: netWeight,
       stock: 0,
@@ -564,7 +598,7 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
       iva: taxPercentage,
       isWeighted: isWeighted,
       weightKg: weightKg,
-      pricePerKg: isWeighted ? unitPriceNet * (weightKg ?? 0.0) : null,
+      pricePerKg: isWeighted ? priceForPrint * (weightKg ?? 0.0) : null,
     );
   }
 }

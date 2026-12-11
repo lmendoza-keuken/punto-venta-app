@@ -10,6 +10,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method_inpu
 import 'package:punto_venta_app/features/pos/domain/entities/print_job.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/client.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 class InvoicePayload {
   final String? ticketId;
@@ -19,6 +20,9 @@ class InvoicePayload {
   final List<PaymentMethodRequestModel> paymentMethods;
   final double total;
   final List<TaxModel> totalTax;
+
+  /// % neto de medios (mismo valor que `items[].discount`).
+  final double discount;
   final List<Map<String, dynamic>> logItems;
   final String branchNumber;
   final int branchId;
@@ -39,6 +43,7 @@ class InvoicePayload {
     required this.paymentMethods,
     required this.total,
     required this.totalTax,
+    this.discount = 0,
     required this.logItems,
     required this.branchNumber,
     required this.branchId,
@@ -78,6 +83,7 @@ class InvoicePayload {
         'branch_id': branchId,
         'totalTax':
             totalTax.map((t) => InvoicePayload._serializeTax(t)).toList(),
+        'discount': discount,
         'items': logItems,
         if (cae != null) 'cae': cae,
         if (caeDueDate != null) 'cae_due_date': caeDueDate,
@@ -99,6 +105,7 @@ class InvoicePayload {
       totalTax: (json['totalTax'] as List)
           .map((t) => TaxModel.fromJson(t as Map<String, dynamic>))
           .toList(),
+      discount: (json['discount'] as num?)?.toDouble() ?? 0,
       logItems: (json['items'] as List)
           .map((item) => item as Map<String, dynamic>)
           .toList(),
@@ -175,34 +182,45 @@ class InvoicePayload {
 
     final Map<double, double> totalsByPercentage = {};
 
-    // Mismo factor / % que la impresión del ticket (itemLevel prorratea con esto).
+    // Impuestos siempre × taxFactor para alinear con Total a cobrar.
     final taxFactor = ApplyPaymentMethodDiscountUseCase.surchargeTaxFactor(
       baseTotal: job.effectiveBaseTotal,
       adjustedTotal: job.total,
       netAdjustment: job.paymentAdjustmentNet,
     );
-    final itemDiscountPct = ApplyPaymentMethodDiscountUseCase.netDiscountPercent(
+    final netDiscountPct = ApplyPaymentMethodDiscountUseCase.netDiscountPercent(
       baseTotal: job.effectiveBaseTotal,
       netAdjustment: job.paymentAdjustmentNet,
     );
+
+    final discountMode = job.paymentAdjustmentDisplayMode;
 
     Map<String, dynamic> serializeCartLogItem(CartLogEntry itemLog) {
       final cartLogItem = CartLogEntryModel.fromEntity(itemLog);
       final itemModel = CartItemModel.fromEntity(itemLog.item);
 
-      final unitPrice = itemModel.product.price ?? 0.0;
+      final originalUnitPrice = itemModel.product.price ?? 0.0;
+      // unitPrice siempre con % neto; items.discount = mismo % (como antes).
+      final unitPrice = ApplyPaymentMethodDiscountUseCase.applyToAmount(
+        originalUnitPrice,
+        netDiscountPct,
+      );
       final quantity = itemModel.quantity;
       final weightKg = itemLog.item.weightKg;
       final isWeighted = (itemLog.item.isWeighted == true);
 
-      final double taxableBase = isWeighted
-          ? (itemModel.pricePerKg ?? unitPrice)
-          : unitPrice * quantity;
+      final originalTaxableBase = isWeighted
+          ? (itemModel.pricePerKg ?? originalUnitPrice)
+          : originalUnitPrice * quantity;
+      final double taxableBase =
+          ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+        originalTaxableBase,
+        taxFactor,
+      );
 
       final double taxPercentage = (itemModel.iva) + 0.0;
-      final double taxAmount = ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+      final double taxAmount = ApplyPaymentMethodDiscountUseCase.round2(
         taxableBase * (taxPercentage / 100.0),
-        taxFactor,
       );
 
       TaxModel? matchedTax;
@@ -230,10 +248,8 @@ class InvoicePayload {
       if (job.vatPerception > 0 &&
           vatPerception != null &&
           vatPerception > 0) {
-        final vatPerceptionAmount =
-            ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
+        final vatPerceptionAmount = ApplyPaymentMethodDiscountUseCase.round2(
           taxableBase * (vatPerception / 100.0),
-          taxFactor,
         );
         itemTaxes.add(TaxModel(
           id: 6,
@@ -248,8 +264,8 @@ class InvoicePayload {
       if (job.internalTax > 0 && internalTax != null && internalTax > 0) {
         final fractional = itemModel.product.fractional ?? 1;
         final itemTotalWithInternalTax =
-            (internalTax + unitPrice) * quantity * fractional;
-        final baseAmount = unitPrice * quantity * fractional;
+            (internalTax + originalUnitPrice) * quantity * fractional;
+        final baseAmount = originalUnitPrice * quantity * fractional;
         final internalTaxAmount =
             ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
           itemTotalWithInternalTax - baseAmount,
@@ -279,8 +295,9 @@ class InvoicePayload {
         'productId': itemModel.product.id,
         'productName': itemModel.product.description,
         'quantity': quantity,
-        'discount': itemDiscountPct,
+        'discount': netDiscountPct,
         'unitPrice': unitPrice,
+        'originalUnitPrice': originalUnitPrice,
         'priceListId': job.priceListId,
         'taxes': itemTaxes
             .map((t) => {
@@ -390,6 +407,8 @@ class InvoicePayload {
           id: pm.id,
           amount: pm.amount,
           discount: pm.discount,
+          discountMode: pm.adjustmentDisplayMode?.storageValue ??
+              discountMode.storageValue,
           details: pm.details != null
               ? PaymentMethodDetailRequest(
                   accountOwner: pm.details!.accountOwner,
@@ -405,6 +424,8 @@ class InvoicePayload {
 
       total: job.total,
       totalTax: totalTax,
+      // Root: % neto (sirve para reimpresión / baseTotal), independiente del modo.
+      discount: netDiscountPct,
       // "items"
       logItems: logItems,
       branchNumber: job.branchNumber,

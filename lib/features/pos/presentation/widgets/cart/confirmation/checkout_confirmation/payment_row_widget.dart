@@ -36,7 +36,7 @@ class PaymentRowWidget extends StatelessWidget {
     final baseAmount = paymentMethod.amount ?? 0.0;
     final adjustedAmount = ApplyPaymentMethodDiscountUseCase.applyToAmount(
       baseAmount,
-      paymentMethod.discount,
+      paymentMethod.effectiveDiscount(),
     );
 
     return Card(

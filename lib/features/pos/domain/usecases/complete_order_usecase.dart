@@ -48,6 +48,9 @@ class CompleteOrderUsecase {
       priceListId: printJob.priceListId,
       branchNumber: printJob.branchNumber,
       branchId: printJob.branchId,
+      baseTotal: printJob.baseTotal,
+      paymentAdjustmentNet: printJob.paymentAdjustmentNet,
+      paymentAdjustmentDisplayMode: printJob.paymentAdjustmentDisplayMode,
     );
 
     await repository.clearLocalCompletedOrdersCache();

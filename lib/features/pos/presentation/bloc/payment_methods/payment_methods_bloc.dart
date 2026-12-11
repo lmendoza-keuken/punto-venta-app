@@ -1,7 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:punto_venta_app/features/pos/data/datasources/payment_adjustment_display_local_datasource.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/save_payment_methods_config_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_method_discount_mock.dart';
 import 'payment_methods_event.dart';
 import 'payment_methods_state.dart';
@@ -11,15 +14,38 @@ class PaymentMethodsBloc
   final FetchPaymentMethodsUsecase fetchPaymentMethods;
   final FetchPaymentMethodsConfigUsecase fetchPaymentMethodsConfig;
   final SavePaymentMethodsConfigUsecase savePaymentMethodsConfig;
+  final PaymentAdjustmentDisplayLocalDataSource
+      adjustmentDisplayLocalDataSource;
 
   PaymentMethodsBloc({
     required this.fetchPaymentMethods,
     required this.fetchPaymentMethodsConfig,
     required this.savePaymentMethodsConfig,
+    required this.adjustmentDisplayLocalDataSource,
   }) : super(PaymentMethodsInitial()) {
     on<LoadPaymentMethods>(_onLoadPaymentMethods);
     on<SelectPaymentMethodEvent>(_onSelectPaymentMethod);
     on<SavePaymentMethodsConfigEvent>(_onSavePaymentMethodsConfig);
+  }
+
+  Future<List<PaymentMethod>> _withDisplayModes(
+    List<PaymentMethod> methods,
+  ) async {
+    final prefs = await adjustmentDisplayLocalDataSource.getPrefs();
+    return methods
+        .map((pm) {
+          final local = prefs[pm.id];
+          return pm.copyWith(
+            adjustmentDisplayMode: local?.displayMode ??
+                pm.adjustmentDisplayMode ??
+                kDefaultPaymentAdjustmentDisplayMode,
+            discountEnabledWeekdays:
+                local?.enabledWeekdays ??
+                    pm.discountEnabledWeekdays ??
+                    kAllWeekdays,
+          );
+        })
+        .toList(growable: false);
   }
 
   Future<void> _onLoadPaymentMethods(
@@ -32,8 +58,10 @@ class PaymentMethodsBloc
     emit(PaymentMethodsLoading());
     try {
       final allPaymentMethods = await fetchPaymentMethods();
-      final paymentMethods = applyPaymentMethodDiscountMock(
-        allPaymentMethods.where((pm) => pm.deleteAt.isEmpty).toList(),
+      final paymentMethods = await _withDisplayModes(
+        applyPaymentMethodDiscountMock(
+          allPaymentMethods.where((pm) => pm.deleteAt.isEmpty).toList(),
+        ),
       );
 
       var selectedPaymentMethod = currentSelectedPaymentMethod;
@@ -46,7 +74,16 @@ class PaymentMethodsBloc
       } else {
         final kept = selectedPaymentMethod;
         if (kept != null) {
-          selectedPaymentMethod = applyPaymentMethodDiscountMockOne(kept);
+          final mocked = applyPaymentMethodDiscountMockOne(kept);
+          final match = paymentMethods.where((pm) => pm.id == mocked.id);
+          selectedPaymentMethod = match.isNotEmpty
+              ? match.first.copyWith(
+                  amount: mocked.amount,
+                  receivedAmount: mocked.receivedAmount,
+                  details: mocked.details,
+                  discount: mocked.discount,
+                )
+              : mocked;
         }
       }
 

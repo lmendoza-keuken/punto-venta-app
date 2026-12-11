@@ -4,6 +4,7 @@ import 'package:punto_venta_app/features/pos/data/models/cart_log_entry_model.da
 import 'package:punto_venta_app/features/pos/domain/entities/completed_order.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/client.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'cart_item_model.dart';
 
 part 'completed_order_model.g.dart';
@@ -91,6 +92,12 @@ class CompletedOrderModel {
   final String? caeDueDate;
   @JsonKey(name: 'cae_qr_code')
   final String? caeQrCode;
+  @JsonKey(name: 'base_total')
+  final double? baseTotal;
+  @JsonKey(name: 'payment_adjustment_net')
+  final double paymentAdjustmentNet;
+  @JsonKey(name: 'payment_adjustment_display_mode')
+  final String? paymentAdjustmentDisplayMode;
 
   const CompletedOrderModel({
     required this.id,
@@ -128,6 +135,9 @@ class CompletedOrderModel {
     this.cae,
     this.caeDueDate,
     this.caeQrCode,
+    this.baseTotal,
+    this.paymentAdjustmentNet = 0.0,
+    this.paymentAdjustmentDisplayMode,
   });
 
   factory CompletedOrderModel.fromJson(Map<String, dynamic> json) =>
@@ -172,6 +182,11 @@ class CompletedOrderModel {
       cae: cae,
       caeDueDate: caeDueDate,
       caeQrCode: caeQrCode,
+      baseTotal: baseTotal,
+      paymentAdjustmentNet: paymentAdjustmentNet,
+      paymentAdjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
+        paymentAdjustmentDisplayMode,
+      ),
     );
   }
 
@@ -212,6 +227,10 @@ class CompletedOrderModel {
       cae: order.cae,
       caeDueDate: order.caeDueDate,
       caeQrCode: order.caeQrCode,
+      baseTotal: order.baseTotal,
+      paymentAdjustmentNet: order.paymentAdjustmentNet,
+      paymentAdjustmentDisplayMode:
+          order.paymentAdjustmentDisplayMode.storageValue,
     );
   }
 }
@@ -233,6 +252,9 @@ PaymentMethod? _paymentMethodFromJson(Map<String, dynamic>? json) {
     discount: json['discount'] != null
         ? (json['discount'] as num).toDouble()
         : null,
+    adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
+      json['discount_mode'] as String?,
+    ),
   );
 }
 
@@ -249,6 +271,8 @@ Map<String, dynamic>? _paymentMethodToJson(PaymentMethod? paymentMethod) {
     if (paymentMethod.details != null)
       'details': paymentMethod.details!.toJson(),
     if (paymentMethod.discount != null) 'discount': paymentMethod.discount,
+    if (paymentMethod.adjustmentDisplayMode != null)
+      'discount_mode': paymentMethod.adjustmentDisplayMode!.storageValue,
   };
 }
 
@@ -273,6 +297,9 @@ List<PaymentMethod>? _paymentMethodsFromJson(List<dynamic>? json) {
             discount: item['discount'] != null
                 ? (item['discount'] as num).toDouble()
                 : null,
+            adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
+              item['discount_mode'] as String?,
+            ),
           ))
       .toList();
 }
@@ -290,6 +317,8 @@ List<Map<String, dynamic>>? _paymentMethodsToJson(
             if (pm.receivedAmount != null) 'received_amount': pm.receivedAmount,
             if (pm.details != null) 'details': pm.details!.toJson(),
             if (pm.discount != null) 'discount': pm.discount,
+            if (pm.adjustmentDisplayMode != null)
+              'discount_mode': pm.adjustmentDisplayMode!.storageValue,
           })
       .toList();
 }

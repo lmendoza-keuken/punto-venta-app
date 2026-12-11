@@ -1,4 +1,5 @@
 import 'package:punto_venta_app/core/utils/enums.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 class PaymentMethodDetails {
   final String? accountOwner;
@@ -74,6 +75,12 @@ class PaymentMethod {
   /// `> 0` discount %, `< 0` surcharge %.
   final double? discount;
 
+  /// Cómo imprimir desc./recargo de este medio (preferencia local).
+  final PaymentAdjustmentDisplayMode? adjustmentDisplayMode;
+
+  /// Días [DateTime.weekday] en que aplica el % (null = todos).
+  final List<int>? discountEnabledWeekdays;
+
   const PaymentMethod({
     required this.id,
     required this.description,
@@ -84,7 +91,26 @@ class PaymentMethod {
     this.details,
     this.qrType,
     this.discount,
+    this.adjustmentDisplayMode,
+    this.discountEnabledWeekdays,
   });
+
+  /// % a usar en cobro/UI hoy (0 si el día no está habilitado).
+  double? effectiveDiscount([DateTime? at]) {
+    final raw = discount;
+    if (raw == null || raw == 0) return raw;
+    final days = discountEnabledWeekdays ?? kAllWeekdays;
+    if (days.isEmpty) return 0;
+    final day = (at ?? DateTime.now()).weekday;
+    if (!days.contains(day)) return 0;
+    return raw;
+  }
+
+  bool get isAdjustmentEnabledToday {
+    final days = discountEnabledWeekdays ?? kAllWeekdays;
+    if (days.isEmpty) return false;
+    return days.contains(DateTime.now().weekday);
+  }
 
   PaymentMethod copyWith({
     int? id,
@@ -97,6 +123,8 @@ class PaymentMethod {
     PaymentMethodDetails? details,
     QrType? qrType,
     double? discount,
+    PaymentAdjustmentDisplayMode? adjustmentDisplayMode,
+    List<int>? discountEnabledWeekdays,
   }) {
     return PaymentMethod(
       id: id ?? this.id,
@@ -109,6 +137,10 @@ class PaymentMethod {
       details: details ?? this.details,
       qrType: qrType ?? this.qrType,
       discount: discount ?? this.discount,
+      adjustmentDisplayMode:
+          adjustmentDisplayMode ?? this.adjustmentDisplayMode,
+      discountEnabledWeekdays:
+          discountEnabledWeekdays ?? this.discountEnabledWeekdays,
     );
   }
 }

@@ -15,7 +15,7 @@ class PaymentMethodAdjustmentBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final discountPct = paymentMethod.discount;
+    final discountPct = paymentMethod.effectiveDiscount();
     if (discountPct == null || discountPct == 0) {
       return const SizedBox.shrink();
     }

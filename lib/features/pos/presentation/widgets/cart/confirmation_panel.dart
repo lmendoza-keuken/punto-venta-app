@@ -642,7 +642,7 @@ class _ConfirmationPanelState extends State<ConfirmationPanel>
 
       final amount = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         mpPayment.amount ?? 0.0,
-        mpPayment.discount,
+        mpPayment.effectiveDiscount(),
       );
       if (amount <= 0) {
         ConfirmSaleFlowLog.fail('mp_amount_invalid');
@@ -673,7 +673,7 @@ class _ConfirmationPanelState extends State<ConfirmationPanel>
       );
       final amount = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         pvsPayment.amount ?? 0.0,
-        pvsPayment.discount,
+        pvsPayment.effectiveDiscount(),
       );
       if (amount <= 0) {
         ConfirmSaleFlowLog.fail('pvs_amount_invalid');

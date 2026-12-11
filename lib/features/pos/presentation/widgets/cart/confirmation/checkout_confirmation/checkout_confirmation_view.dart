@@ -100,7 +100,7 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
           pm.shortDescription.toLowerCase().contains('efectivo');
       final adjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         pm.amount ?? 0.0,
-        pm.discount,
+        pm.effectiveDiscount(),
       );
       final display = isCash ? (pm.receivedAmount ?? adjusted) : adjusted;
       _amountControllers.add(TextEditingController(
@@ -147,7 +147,7 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
 
       final adjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         pm.amount ?? 0.0,
-        pm.discount,
+        pm.effectiveDiscount(),
       );
       // Input único = cobrado: efectivo usa recibido; resto el ajustado.
       final double modelCollected =
@@ -315,7 +315,7 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
           final displayAdjustedTotal = selectedPayments.length == 1
               ? ApplyPaymentMethodDiscountUseCase.applyToAmount(
                   widget.totalAmount,
-                  selectedPayments.first.discount,
+                  selectedPayments.first.effectiveDiscount(),
                 )
               : adjustedTotal;
 
@@ -456,12 +456,13 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                     // Paga con = Total a cobrar (ajustado), no Total venta.
                     final initialReceived =
                         singlePayment?.receivedAmount ?? displayAdjustedTotal;
-                    final discountAmount = (singlePayment?.discount ?? 0) > 0
-                        ? double.parse(
-                            (widget.totalAmount - displayAdjustedTotal)
-                                .toStringAsFixed(2),
-                          )
-                        : null;
+                    final discountAmount =
+                        (singlePayment?.effectiveDiscount() ?? 0) > 0
+                            ? double.parse(
+                                (widget.totalAmount - displayAdjustedTotal)
+                                    .toStringAsFixed(2),
+                              )
+                            : null;
 
                     // Monto parcial en no-efectivo (antes de agregar otro).
                     Widget? singleCollectedField;
@@ -473,12 +474,12 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                       final currentCollected =
                           ApplyPaymentMethodDiscountUseCase.applyToAmount(
                         baseAmount,
-                        pm.discount,
+                        pm.effectiveDiscount(),
                       );
                       final expectedCollected =
                           ApplyPaymentMethodDiscountUseCase.applyToAmount(
                         widget.totalAmount,
-                        pm.discount,
+                        pm.effectiveDiscount(),
                       );
                       singleCollectedField = Padding(
                         padding: const EdgeInsets.only(top: 12),

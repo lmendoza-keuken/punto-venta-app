@@ -82,6 +82,7 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/refunds/refunds_c
 import 'package:punto_venta_app/features/pos/data/datasources/invoice_remote_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/ticket_config_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/ticket_config_remote_datasource.dart';
+import 'package:punto_venta_app/features/pos/data/datasources/payment_adjustment_display_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/payment_method_remote_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/price_list_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/printer_builtin_datasource.dart';
@@ -353,6 +354,11 @@ Future<void> init() async {
   sl.registerLazySingleton<PdvLocalDataSource>(
     () => PdvLocalDataSourceImpl(sharedPreferences: sl()),
   );
+  sl.registerLazySingleton<PaymentAdjustmentDisplayLocalDataSource>(
+    () => PaymentAdjustmentDisplayLocalDataSourceImpl(
+      sharedPreferences: sl(),
+    ),
+  );
   sl.registerLazySingleton<PdvService>(
     () => PdvService(sl()),
   );
@@ -418,6 +424,7 @@ Future<void> init() async {
         fetchPaymentMethods: sl(),
         fetchPaymentMethodsConfig: sl(),
         savePaymentMethodsConfig: sl(),
+        adjustmentDisplayLocalDataSource: sl(),
       ));
   sl.registerLazySingleton(() => PriceListTypesBloc(
         fetchPriceListTypesUsecase: sl(),

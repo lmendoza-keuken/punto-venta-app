@@ -63,7 +63,7 @@ class RunPaymentMethodCycleUseCase {
     String? source,
   }) {
     final isCash = isCashMethod(payment);
-    final discount = payment.discount;
+    final discount = payment.effectiveDiscount();
     // Un solo medio suele cubrir todo el Total venta. Si el cajero dejó un
     // monto parcial (p.ej. al borrar el 2º medio), respetar esa base.
     final sale = ApplyPaymentMethodDiscountUseCase.round2(saleBaseTotal);

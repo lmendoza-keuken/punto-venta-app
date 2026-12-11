@@ -16,7 +16,6 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/clients/clients_s
 import 'package:punto_venta_app/features/pos/presentation/bloc/pdv_config/pdv_config_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/pdv_config/pdv_config_event.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/pdv_config/pdv_config_state.dart';
-import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/injection_container.dart' as di;
 
 import 'widgets/pdv_client_selector.dart';
@@ -72,8 +71,6 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
   int? _checkUpdatePeriod;
   bool _showTotalSaleToCashier = false;
   bool _autoCameraBarcodeScan = false;
-  PaymentAdjustmentDisplayMode _paymentAdjustmentDisplayMode =
-      kDefaultPaymentAdjustmentDisplayMode;
 
   @override
   void initState() {
@@ -153,10 +150,6 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
         config.checkUpdatePeriod?.toString() ?? '';
     _showTotalSaleToCashier = config.showTotalSaleToCashier ?? false;
     _autoCameraBarcodeScan = config.autoCameraBarcodeScan ?? false;
-    _paymentAdjustmentDisplayMode = PaymentAdjustmentDisplayModeX.fromStorage(
-      config.paymentAdjustmentDisplayMode,
-      fallback: kDefaultPaymentAdjustmentDisplayMode,
-    );
 
     _syncSelectedClientFromConfig();
   }
@@ -527,44 +520,6 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                               ),
                             ],
                           ),
-
-                          _PdvExpandableSection(
-                            title: 'Ticket / medios de pago',
-                            icon: Icons.receipt_long,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 8.0),
-                                child:
-                                    DropdownButtonFormField<
-                                      PaymentAdjustmentDisplayMode
-                                    >(
-                                      initialValue:
-                                          _paymentAdjustmentDisplayMode,
-                                      decoration: const InputDecoration(
-                                        labelText:
-                                            'Descuento / recargo en el ticket',
-                                        prefixIcon: Icon(Icons.receipt_long, color: AppColors.primary,),
-                                        border: OutlineInputBorder(),
-                                        helperText: 'Aplica igual a descuento y a recargo de medios de pago',
-                                      ),
-                                      items: PaymentAdjustmentDisplayMode.values
-                                          .map(
-                                            (mode) => DropdownMenuItem(
-                                              value: mode,
-                                              child: Text(mode.label),
-                                            ),
-                                          )
-                                          .toList(),
-                                      onChanged: (value) {
-                                        if (value == null) return;
-                                        setState(() {
-                                          _paymentAdjustmentDisplayMode = value;
-                                        });
-                                      },
-                                    ),
-                              ),
-                            ],
-                          ),
                         ],
                       ],
                     ],
@@ -614,8 +569,6 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                   _pdvConfig?.checkUpdatePeriod,
                               showTotalSaleToCashier: _showTotalSaleToCashier,
                               autoCameraBarcodeScan: _autoCameraBarcodeScan,
-                              paymentAdjustmentDisplayMode:
-                                  _paymentAdjustmentDisplayMode.storageValue,
                             );
 
                         context.read<PdvConfigBloc>().add(

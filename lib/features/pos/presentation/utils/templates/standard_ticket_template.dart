@@ -82,6 +82,8 @@ class StandardTicketTemplate extends BaseTicketTemplate {
     commands.add(TicketCommand.text(buildSeparator('_')));
     commands.add(TicketCommand.feedLine());
 
+    commands.addAll(buildPaymentAdjustmentTotalLines());
+
     if (printJob.receivedAmount != null && printJob.change != null) {
       final receivedAmount = printJob.receivedAmount!.formatToCurrency();
       final changeAmount = printJob.change!.formatToCurrency();
