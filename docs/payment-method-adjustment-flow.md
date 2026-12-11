@@ -250,7 +250,13 @@ taxFactor = adjustedTotal / baseTotal
 IVA' / IIBB' / percepciones / interno  × taxFactor
 ```
 
-**Días habilitados:** en **Configurar Métodos de Pago** cada medio elige qué días de la semana aplica el % (default: todos). Si hoy no está en la lista, el cobro usa % = 0 (sin desc./recargo).
+**Días habilitados:** en **Configurar Métodos de Pago** cada medio elige qué días de la semana aplica el % (default: todos; lista vacía = nunca). Se guarda en prefs locales y se **rehidrata** en catálogo, selección, ciclo de cobro (`_derivePaymentTotals`) y `ProcessSale`.
+
+`PaymentMethod.effectiveDiscount()`:
+- si el día de hoy (`DateTime.weekday`, 1=lun…7=dom) **no** está habilitado → `% = 0`
+- si está habilitado → usa el `discount` del backend/mock
+
+Así badge, Total a cobrar, ticket y payload (`paymentMethods[].discount`) quedan alineados con el día.
 
 **Descuento y recargo** usan el modo de impresión (`PaymentAdjustmentDisplayMode`) configurable **por medio de pago** en **Configurar Métodos de Pago**. En multi-método **cada medio aplica su modo a la vez** (no se elige un solo ganador):
 

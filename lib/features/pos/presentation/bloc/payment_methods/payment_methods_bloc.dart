@@ -4,7 +4,6 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/save_payment_methods_config_usecase.dart';
-import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_method_discount_mock.dart';
 import 'payment_methods_event.dart';
 import 'payment_methods_state.dart';
@@ -31,21 +30,15 @@ class PaymentMethodsBloc
   Future<List<PaymentMethod>> _withDisplayModes(
     List<PaymentMethod> methods,
   ) async {
-    final prefs = await adjustmentDisplayLocalDataSource.getPrefs();
     return methods
-        .map((pm) {
-          final local = prefs[pm.id];
-          return pm.copyWith(
-            adjustmentDisplayMode: local?.displayMode ??
-                pm.adjustmentDisplayMode ??
-                kDefaultPaymentAdjustmentDisplayMode,
-            discountEnabledWeekdays:
-                local?.enabledWeekdays ??
-                    pm.discountEnabledWeekdays ??
-                    kAllWeekdays,
-          );
-        })
+        .map(adjustmentDisplayLocalDataSource.hydrate)
         .toList(growable: false);
+  }
+
+  PaymentMethod _hydrateSelected(PaymentMethod method) {
+    return applyPaymentMethodDiscountMockOne(
+      adjustmentDisplayLocalDataSource.hydrate(method),
+    );
   }
 
   Future<void> _onLoadPaymentMethods(
@@ -99,8 +92,24 @@ class PaymentMethodsBloc
   void _onSelectPaymentMethod(
       SelectPaymentMethodEvent event, Emitter<PaymentMethodsState> emit) {
     final incoming = event.paymentMethod;
-    final selected =
-        incoming == null ? null : applyPaymentMethodDiscountMockOne(incoming);
+    PaymentMethod? selected;
+    if (incoming != null) {
+      final current = state;
+      // Preferir el del catálogo (ya con prefs) y conservar datos de cobro.
+      if (current is PaymentMethodsLoaded) {
+        final match = current.paymentMethods.where((pm) => pm.id == incoming.id);
+        if (match.isNotEmpty) {
+          selected = match.first.copyWith(
+            amount: incoming.amount,
+            receivedAmount: incoming.receivedAmount,
+            details: incoming.details,
+            discount: incoming.discount,
+            qrType: incoming.qrType,
+          );
+        }
+      }
+      selected = _hydrateSelected(selected ?? incoming);
+    }
     final current = state;
     if (current is PaymentMethodsLoaded) {
       emit(PaymentMethodsLoaded(

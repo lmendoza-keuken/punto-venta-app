@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 /// Preferencias locales de desc./recargo **por** medio de pago
@@ -11,6 +12,10 @@ abstract class PaymentAdjustmentDisplayLocalDataSource {
   Future<PaymentAdjustmentDisplayMode> modeFor(int paymentMethodId);
   PaymentAdjustmentDisplayMode modeForSync(int paymentMethodId);
   PaymentMethodAdjustmentLocalPrefs prefsForSync(int paymentMethodId);
+
+  /// Adjunta modo + días locales al [PaymentMethod] (sync).
+  PaymentMethod hydrate(PaymentMethod paymentMethod);
+
   Future<void> savePrefs(Map<int, PaymentMethodAdjustmentLocalPrefs> prefs);
   Future<void> saveModes(Map<int, PaymentAdjustmentDisplayMode> modes);
 }
@@ -68,6 +73,11 @@ class PaymentAdjustmentDisplayLocalDataSourceImpl
   @override
   PaymentAdjustmentDisplayMode modeForSync(int paymentMethodId) {
     return prefsForSync(paymentMethodId).displayMode;
+  }
+
+  @override
+  PaymentMethod hydrate(PaymentMethod paymentMethod) {
+    return prefsForSync(paymentMethod.id).applyTo(paymentMethod);
   }
 
   @override

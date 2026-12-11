@@ -109,6 +109,14 @@ class PaymentMethodAdjustmentLocalPrefs {
     return enabledWeekdays.contains(date.weekday);
   }
 
+  /// Aplica modo + días locales al medio (fuente de verdad en cobro/ticket).
+  PaymentMethod applyTo(PaymentMethod pm) {
+    return pm.copyWith(
+      adjustmentDisplayMode: displayMode,
+      discountEnabledWeekdays: List<int>.from(enabledWeekdays),
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'displayMode': displayMode.storageValue,
         'enabledWeekdays': enabledWeekdays,

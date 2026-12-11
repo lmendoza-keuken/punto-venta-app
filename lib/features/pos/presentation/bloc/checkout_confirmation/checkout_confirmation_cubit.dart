@@ -41,6 +41,16 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
   PdvConfig? _pdvConfig;
   CartMode _cartMode = CartMode.sale;
 
+  PaymentAdjustmentDisplayLocalDataSource get _adjustmentPrefs =>
+      di.sl<PaymentAdjustmentDisplayLocalDataSource>();
+
+  /// Adjunta modo ticket + días habilitados desde prefs locales.
+  PaymentMethod _hydrateAdjustmentPrefs(PaymentMethod pm) =>
+      _adjustmentPrefs.hydrate(pm);
+
+  List<PaymentMethod> _hydratePayments(List<PaymentMethod> payments) =>
+      payments.map(_hydrateAdjustmentPrefs).toList(growable: false);
+
   CheckoutConfirmationCubit({
     required this.fetchReturnReasonsUsecase,
     required this.fetchDisposeReasonsUsecase,
@@ -111,7 +121,11 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       PaymentMethod? defaultPaymentMethod, double totalAmount) {
     if (state.selectedPayments.isNotEmpty) return;
     if (defaultPaymentMethod != null) {
-      final payments = [defaultPaymentMethod.copyWith(amount: totalAmount)];
+      final payments = [
+        _hydrateAdjustmentPrefs(
+          defaultPaymentMethod.copyWith(amount: totalAmount),
+        ),
+      ];
       final derived = _derivePaymentTotals(
         payments,
         totalAmount,
@@ -133,7 +147,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     if (state.selectedPayments.isEmpty ||
         (state.selectedPayments.length == 1 &&
             state.selectedPayments.first.id != method.id)) {
-      final payments = [method.copyWith(amount: totalAmount)];
+      final payments = [
+        _hydrateAdjustmentPrefs(method.copyWith(amount: totalAmount)),
+      ];
       final derived = _derivePaymentTotals(
         payments,
         totalAmount,
@@ -199,7 +215,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final remaining =
         ApplyPaymentMethodDiscountUseCase.round2(totalAmount - allocated);
     final preloadAmount = remaining > 0 ? remaining : 0.0;
-    updated.add(method.copyWith(amount: preloadAmount));
+    updated.add(
+      _hydrateAdjustmentPrefs(method.copyWith(amount: preloadAmount)),
+    );
 
     // No re-presetear "Paga con" de medios que ya tenían recibido editado.
     final derived = _derivePaymentTotals(
@@ -484,6 +502,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       RunPaymentMethodCycleUseCase.isCashMethod(pm);
 
   /// Corre el ciclo por método (1 o N) y agrega totales / vuelto.
+  ///
+  /// Siempre rehidrata modo + días desde prefs locales para que el %
+  /// respete los días habilitados configurados.
   PaymentMethodsCycleBatchResult _derivePaymentTotals(
     List<PaymentMethod> payments,
     double baseTotal, {
@@ -491,7 +512,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     String? source,
   }) {
     return const RunPaymentMethodCycleUseCase()(
-      payments: payments,
+      payments: _hydratePayments(payments),
       saleBaseTotal: baseTotal,
       presetCashReceived: presetCashReceived,
       source: source,
@@ -531,7 +552,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         List<PaymentMethod>.from(state.selectedPayments);
     if (updatedPayments.isEmpty && defaultPaymentMethod != null) {
       updatedPayments = [
-        defaultPaymentMethod.copyWith(amount: taxResult.totalAmount)
+        _hydrateAdjustmentPrefs(
+          defaultPaymentMethod.copyWith(amount: taxResult.totalAmount),
+        ),
       ];
     } else if (updatedPayments.length == 1) {
       updatedPayments[0] =
@@ -583,22 +606,8 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         ? state.selectedPayments
         : (fallbackPaymentMethod != null ? [fallbackPaymentMethod] : null);
 
-    final displayPrefs =
-        di.sl<PaymentAdjustmentDisplayLocalDataSource>();
-    List<PaymentMethod>? paymentsWithModes = payments;
-    if (payments != null) {
-      paymentsWithModes = payments
-          .map((pm) {
-            final local = displayPrefs.prefsForSync(pm.id);
-            return pm.copyWith(
-              adjustmentDisplayMode:
-                  pm.adjustmentDisplayMode ?? local.displayMode,
-              discountEnabledWeekdays: pm.discountEnabledWeekdays ??
-                  local.enabledWeekdays,
-            );
-          })
-          .toList(growable: false);
-    }
+    final paymentsWithModes =
+        payments == null ? null : _hydratePayments(payments);
 
     final derived = _derivePaymentTotals(
       paymentsWithModes ?? const <PaymentMethod>[],
