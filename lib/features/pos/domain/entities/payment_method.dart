@@ -133,7 +133,7 @@ class PaymentMethod {
   /// Cuota elegida al cobrar (define el % vía [effectiveDiscount]).
   final PaymentInstallment? selectedInstallment;
 
-  /// Cómo imprimir desc./recargo de este medio (preferencia local).
+  /// Cómo imprimir desc./recargo de este medio (`discount_mode` del catálogo).
   final PaymentAdjustmentDisplayMode? adjustmentDisplayMode;
 
   /// Días [DateTime.weekday] en que aplica el % (null = todos).

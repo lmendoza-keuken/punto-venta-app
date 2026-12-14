@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:punto_venta_app/core/utils/enums.dart';
 import 'package:punto_venta_app/features/pos/data/models/payment_method_model.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 void main() {
   test('GET payment_methods parses method and installment weekdays', () {
@@ -11,11 +12,13 @@ void main() {
       'deleted_at': null,
       'discount': 10,
       'discount_enabled_weekdays': [1, 2, 3, 4, 5],
+      'discount_mode': 'footer',
     }).toEntity();
 
     expect(cash.id, 1);
     expect(cash.discount, 10);
     expect(cash.discountEnabledWeekdays, [1, 2, 3, 4, 5]);
+    expect(cash.adjustmentDisplayMode, PaymentAdjustmentDisplayMode.footer);
     expect(cash.effectiveDiscount(DateTime(2026, 12, 14)), 10); // Monday
     expect(cash.effectiveDiscount(DateTime(2026, 12, 19)), 0); // Saturday
 
@@ -26,6 +29,7 @@ void main() {
       'deleted_at': null,
       'discount': 0,
       'discount_enabled_weekdays': [],
+      'discount_mode': 'itemInline',
       'card_types': [
         {
           'type': 'visa',
@@ -47,6 +51,10 @@ void main() {
     }).toEntity();
 
     expect(credit.discountEnabledWeekdays, isEmpty);
+    expect(
+      credit.adjustmentDisplayMode,
+      PaymentAdjustmentDisplayMode.itemInline,
+    );
     expect(credit.cardTypes, hasLength(1));
     expect(credit.cardTypes!.first.type, 'visa');
     final three = credit.cardTypes!.first.installments.last;
@@ -73,5 +81,18 @@ void main() {
 
     expect(qr.qrType, QrType.mp);
     expect(qr.discountEnabledWeekdays, isEmpty);
+    expect(qr.adjustmentDisplayMode, isNull);
+  });
+
+  test('GET payment_methods accepts camelCase discountMode', () {
+    final cash = PaymentMethodModel.fromJson({
+      'id': 1,
+      'description': 'Pagos en Efectivo',
+      'short_description': 'EFECTIVO',
+      'deleted_at': null,
+      'discountMode': 'itemLevel',
+    }).toEntity();
+
+    expect(cash.adjustmentDisplayMode, PaymentAdjustmentDisplayMode.itemLevel);
   });
 }

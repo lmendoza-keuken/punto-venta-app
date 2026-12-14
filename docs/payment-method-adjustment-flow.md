@@ -262,7 +262,8 @@ Persistencia:
 - **GET** mismo path → `discount`, `qr_type`, `discount_enabled_weekdays`: `[1,2,…,7]` (`DateTime.weekday`) + `card_types` con IDs y días por cuota
 - UI diálogo: `Lun` `Mar` `Mie` `Jue` `Vier` `Sab` `Dom`. Con cuotas, el selector de días va en cada cuota (no en el método).
 - **GET/PUT** `configuration/payment_methods/v2` también lleva `discount_mode` (`footer` \| `itemInline` \| `itemLevel`) por medio
-- Cache local (SharedPreferences) espejo de **modo ticket**; cobro usa `%` y días de `GET payment_methods/` (método o cuota)
+- **GET** `payment_methods/` también devuelve `discount_mode` por medio; caja lo usa para el ticket
+- Cache local (SharedPreferences) espejo de **modo ticket**; cobro usa `%`, días y modo de `GET payment_methods/` (método o cuota)
 
 `PaymentMethod.effectiveDiscount()`:
 - fuente del %: `selectedInstallment.discount` si hay cuota elegida; si no, `discount` del medio
@@ -276,7 +277,7 @@ En **Configurar Métodos de Pago** se administran en memoria y se persisten al G
 - `%` (`discount`) del medio: en la UI se elige **Descuento** o **Recargo** y se carga el porcentaje en positivo; al guardar se envía con signo (`>0` desc., `<0` recargo). Si el método tiene cuotas, esa sección se oculta y el % se carga en cada cuota.
 - tarjetas y cuotas (el backend sincroniza altas/bajas); cada cuota usa el mismo selector de desc./recargo y su propio selector de días
 
-Caja lee el catálogo sin IDs de tarjeta (`GET payment_methods/`), con `%` y `discount_enabled_weekdays` del método y de cada cuota. Tras Guardar, `PaymentMethodsBloc` recarga ese catálogo.
+Caja lee el catálogo sin IDs de tarjeta (`GET payment_methods/`), con `%`, `discount_mode` y `discount_enabled_weekdays` del método y de cada cuota. Tras Guardar, `PaymentMethodsBloc` recarga ese catálogo.
 
 Así badge, Total a cobrar, ticket y payload (`paymentMethods[].discount`) quedan alineados con el día / cuota.
 

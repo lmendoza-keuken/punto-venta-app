@@ -105,6 +105,16 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
     )
     List<int>? discountEnabledWeekdays,
 
+    /// Cómo mostrar desc./recargo en el ticket (`footer` \| `itemInline` \| `itemLevel`).
+    @JsonKey(
+      name: 'discount_mode',
+      includeIfNull: false,
+      readValue: _readDiscountMode,
+      fromJson: discountModeFromApi,
+      toJson: discountModeToApi,
+    )
+    PaymentAdjustmentDisplayMode? discountMode,
+
     /// Solo débito/crédito: marcas + cuotas con % propio.
     @JsonKey(name: 'card_types') List<PaymentCardTypeModel>? cardTypes,
   }) = _PaymentMethodModel;
@@ -121,6 +131,7 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
       qrType: pm.qrType,
       discount: pm.discount,
       discountEnabledWeekdays: pm.discountEnabledWeekdays,
+      discountMode: pm.adjustmentDisplayMode,
       cardTypes: pm.cardTypes?.map(PaymentCardTypeModel.fromEntity).toList(),
     );
   }
@@ -138,10 +149,14 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
               : null),
       discount: discount,
       discountEnabledWeekdays: discountEnabledWeekdays,
+      adjustmentDisplayMode: discountMode,
       cardTypes: cardTypes?.map((e) => e.toEntity()).toList(),
     );
   }
 }
+
+Object? _readDiscountMode(Map<dynamic, dynamic> json, String key) =>
+    json['discount_mode'] ?? json['discountMode'];
 
 /// Mientras el backend no envíe `qr_type`, se infiere por descripción.
 QrType? _inferQrType(String? description, String? shortDescription) {

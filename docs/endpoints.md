@@ -118,12 +118,13 @@ Campos:
 - `id`, `description`, `short_description`, `deleted_at`
 - `discount` (double?, % con signo del medio)
 - `discount_enabled_weekdays`: `[1..7]` (`1`=lun … `7`=dom). Vacío `[]` = % nunca. En métodos **con cuotas** el backend manda `[]`; los días reales van en cada cuota.
+- `discount_mode`: `footer` \| `itemInline` \| `itemLevel`. Caja lo usa para el ticket.
 - `qr_type` opcional (`MP` \| `PVS`)
 - `card_types` (solo si el método tiene tarjetas): lista de marcas **sin IDs**
   - `type` (`visa` \| `mastercard` \| `amex` \| `naranja` \| …), `description`
   - `installments[]`: `quantity` (cuotas), `discount` (% de esa cuota), `discount_enabled_weekdays` (`[1..7]`)
 
-Caja usa este catálogo como fuente de `%` y días. Si una cuota llega sin `discount_enabled_weekdays`, se completan desde `GET configuration/payment_methods/v2`.
+Caja usa este catálogo como fuente de `%`, días y `discount_mode`. Si una cuota llega sin `discount_enabled_weekdays`, se completan desde `GET configuration/payment_methods/v2`. Si el catálogo omite `discount_mode`, se usa el de v2.
 
 Settings de tarjetas/cuotas: `GET`/`PUT configuration/payment_methods/v2`. El PUT envía `card_types` sin IDs (`type`, `description`, `installments[].quantity/discount/discount_enabled_weekdays`); el backend crea/actualiza/borra. El GET/response incluye `id` de tarjeta y cuota.
 

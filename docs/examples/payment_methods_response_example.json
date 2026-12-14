@@ -5,7 +5,8 @@
     "short_description": "EFECTIVO",
     "deleted_at": null,
     "discount": 10,
-    "discount_enabled_weekdays": [1, 2, 3, 4, 5]
+    "discount_enabled_weekdays": [1, 2, 3, 4, 5],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 2,
@@ -14,6 +15,7 @@
     "deleted_at": null,
     "discount": 0,
     "discount_enabled_weekdays": [],
+    "discount_mode": "footer",
     "card_types": [
       {
         "type": "visa",
@@ -61,6 +63,7 @@
     "deleted_at": null,
     "discount": 0,
     "discount_enabled_weekdays": [],
+    "discount_mode": "itemLevel",
     "card_types": [
       {
         "type": "visa",
@@ -80,7 +83,8 @@
     "short_description": "BANCO",
     "deleted_at": null,
     "discount": 0,
-    "discount_enabled_weekdays": []
+    "discount_enabled_weekdays": [],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 5,
@@ -88,7 +92,8 @@
     "short_description": "E-BANK",
     "deleted_at": null,
     "discount": 0,
-    "discount_enabled_weekdays": []
+    "discount_enabled_weekdays": [],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 6,
@@ -96,7 +101,8 @@
     "short_description": "ON-LINE",
     "deleted_at": null,
     "discount": 0,
-    "discount_enabled_weekdays": []
+    "discount_enabled_weekdays": [],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 7,
@@ -104,7 +110,8 @@
     "short_description": "OTROS",
     "deleted_at": null,
     "discount": 0,
-    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7]
+    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 8,
@@ -112,7 +119,8 @@
     "short_description": "EF.EXTR.",
     "deleted_at": null,
     "discount": 0,
-    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7]
+    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 9,
@@ -120,7 +128,8 @@
     "short_description": "TJ.EXTR.",
     "deleted_at": null,
     "discount": 0,
-    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7]
+    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 10,
@@ -128,7 +137,8 @@
     "short_description": "RETENCION",
     "deleted_at": null,
     "discount": 0,
-    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7]
+    "discount_enabled_weekdays": [1, 2, 3, 4, 5, 6, 7],
+    "discount_mode": "itemLevel"
   },
   {
     "id": 999,
@@ -137,6 +147,7 @@
     "deleted_at": null,
     "discount": 0,
     "discount_enabled_weekdays": [],
+    "discount_mode": "itemLevel",
     "qr_type": "MP"
   },
   {
@@ -146,6 +157,7 @@
     "deleted_at": null,
     "discount": 0,
     "discount_enabled_weekdays": [],
+    "discount_mode": "itemLevel",
     "qr_type": "PVS"
   }
 ]

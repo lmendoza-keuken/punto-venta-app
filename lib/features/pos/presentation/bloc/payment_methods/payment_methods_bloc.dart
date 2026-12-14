@@ -31,8 +31,8 @@ class PaymentMethodsBloc
     on<SavePaymentMethodsConfigEvent>(_onSavePaymentMethodsConfig);
   }
 
-  /// Une catálogo (`GET payment_methods/`: `%` y días) + config v2
-  /// (modo ticket). Si una cuota llega sin días, los completa desde GET v2.
+  /// Une catálogo (`GET payment_methods/`: `%`, días y `discount_mode`)
+  /// + config v2. Si una cuota llega sin días, los completa desde GET v2.
   Future<List<PaymentMethod>> _withDisplayModes(
     List<PaymentMethod> methods,
   ) async {
@@ -71,9 +71,9 @@ class PaymentMethodsBloc
           local?.enabledWeekdays ??
           kAllWeekdays;
       final mode =
+          pm.adjustmentDisplayMode ??
           configByMethod[pm.id]?.discountMode ??
           local?.displayMode ??
-          pm.adjustmentDisplayMode ??
           kDefaultPaymentAdjustmentDisplayMode;
 
       mergedLocal[pm.id] = PaymentMethodAdjustmentLocalPrefs(

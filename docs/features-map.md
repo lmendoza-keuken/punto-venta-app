@@ -53,7 +53,7 @@ Definidas en [`lib/app/routes/route_paths.dart`](../lib/app/routes/route_paths.d
 | Pagos a proveedores | `SupplierPaymentsBloc` |
 | Etiquetas | `ProductLabelsBloc`, `ProductLabelsPage` |
 | Impresión | `PrinterBloc` + templates ESC/POS |
-| Config PDV / listas de precio | `PdvConfigBloc`, `PriceListTypesBloc`, `PaymentMethodsBloc`; caja lee `%` y días de `GET payment_methods/` (método o cuota). Settings de medios: diálogo (GET/PUT `configuration/payment_methods/v2` con `%`, días, `discount_mode` del ticket y tarjetas/cuotas). Sin cuotas, `%` y días en el método; con cuotas, `%` y días por cuota (se ocultan los del método). Al abrir, pinta catálogo + cache de config de la sesión y refresca en segundo plano; cada tarjeta arma el cuerpo al expandir. Cancelar avisa si hay cambios sin guardar |
+| Config PDV / listas de precio | `PdvConfigBloc`, `PriceListTypesBloc`, `PaymentMethodsBloc`; caja lee `%`, días y `discount_mode` de `GET payment_methods/` (método o cuota). Settings de medios: diálogo (GET/PUT `configuration/payment_methods/v2` con `%`, días, `discount_mode` del ticket y tarjetas/cuotas). Sin cuotas, `%` y días en el método; con cuotas, `%` y días por cuota (se ocultan los del método). Al abrir, pinta catálogo + cache de config de la sesión y refresca en segundo plano; cada tarjeta arma el cuerpo al expandir. Cancelar avisa si hay cambios sin guardar |
 | Motivos de mal estado | Diálogo admin `DisposeReasonSettingsDialog`: lista, alta y baja de `stock/dispose-reasons` |
 | Clientes | `ClientsBloc` |
 

@@ -46,9 +46,12 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
   PaymentAdjustmentDisplayLocalDataSource get _adjustmentPrefs =>
       di.sl<PaymentAdjustmentDisplayLocalDataSource>();
 
-  /// Adjunta modo ticket: config v2, luego el del medio, luego local.
+  /// Adjunta modo ticket: catálogo, luego config v2, luego local.
   /// `%` y días quedan los del catálogo.
   PaymentMethod _hydrateAdjustmentPrefs(PaymentMethod pm) {
+    if (pm.adjustmentDisplayMode != null) {
+      return _adjustmentPrefs.hydrate(pm);
+    }
     PaymentAdjustmentDisplayMode? fromConfig;
     final items = _paymentMethodsConfig?.paymentMethodsConfig;
     if (items != null) {

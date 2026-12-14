@@ -2,8 +2,8 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 
 /// How payment-method discount/surcharge is rendered on the printed ticket.
 ///
-/// Fuente: `discount_mode` en `configuration/payment_methods/v2`,
-/// preferencia **por medio de pago** (Configurar Métodos de Pago).
+/// Fuente: `discount_mode` de `GET payment_methods/` (caja) y
+/// `configuration/payment_methods/v2` (settings). Preferencia **por medio**.
 /// Descuento y recargo usan el **mismo** modo.
 enum PaymentAdjustmentDisplayMode {
   /// Precios de ítem sin tocar; línea al pie + detalle bajo el método de pago.
