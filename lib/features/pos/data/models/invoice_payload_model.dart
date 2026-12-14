@@ -67,28 +67,27 @@ class InvoicePayload {
   }
 
   Map<String, dynamic> toJson() => {
-        if (ticketId != null) 'ticketId': ticketId,
-        'timestamp': timestamp,
-        'cashier': cashier,
-        'client': client,
-        'paymentMethods': paymentMethods.map((pm) {
-          final map = pm.toJson();
-          if (pm.details != null) {
-            map['details'] = pm.details!.toJson();
-          }
-          return map;
-        }).toList(),
-        'total': total,
-        'branch_number': branchNumber,
-        'branch_id': branchId,
-        'totalTax':
-            totalTax.map((t) => InvoicePayload._serializeTax(t)).toList(),
-        'discount': discount,
-        'items': logItems,
-        if (cae != null) 'cae': cae,
-        if (caeDueDate != null) 'cae_due_date': caeDueDate,
-        if (caeQrCode != null) 'cae_qr_code': caeQrCode,
-      };
+    if (ticketId != null) 'ticketId': ticketId,
+    'timestamp': timestamp,
+    'cashier': cashier,
+    'client': client,
+    'paymentMethods': paymentMethods.map((pm) {
+      final map = pm.toJson();
+      if (pm.details != null) {
+        map['details'] = pm.details!.toJson();
+      }
+      return map;
+    }).toList(),
+    'total': total,
+    'branch_number': branchNumber,
+    'branch_id': branchId,
+    'totalTax': totalTax.map((t) => InvoicePayload._serializeTax(t)).toList(),
+    'discount': discount,
+    'items': logItems,
+    if (cae != null) 'cae': cae,
+    if (caeDueDate != null) 'cae_due_date': caeDueDate,
+    if (caeQrCode != null) 'cae_qr_code': caeQrCode,
+  };
 
   factory InvoicePayload.fromJson(Map<String, dynamic> json) {
     return InvoicePayload(
@@ -97,9 +96,11 @@ class InvoicePayload {
       cashier: json['cashier'] as int?,
       client: json['client'] as Map<String, dynamic>?,
       paymentMethods: (json['paymentMethods'] as List? ?? const [])
-          .map((pm) => PaymentMethodRequestModel.fromJson(
-                _normalizePaymentMethodJson(pm),
-              ))
+          .map(
+            (pm) => PaymentMethodRequestModel.fromJson(
+              _normalizePaymentMethodJson(pm),
+            ),
+          )
           .toList(),
       total: (json['total'] as num).toDouble(),
       totalTax: (json['totalTax'] as List)
@@ -125,11 +126,14 @@ class InvoicePayload {
   /// Normaliza aliases de order_id que a veces manda el back (orderId/qr_id).
   static Map<String, dynamic> _normalizePaymentMethodJson(dynamic pm) {
     final map = Map<String, dynamic>.from(pm as Map);
+    map['card_type'] ??= map['cardType'];
+    map['installments'] ??= map['installment'] ?? map['cuotas'];
     final detailsRaw = map['details'];
     if (detailsRaw is! Map) return map;
 
     final details = Map<String, dynamic>.from(detailsRaw);
-    final orderId = details['order_id'] ??
+    final orderId =
+        details['order_id'] ??
         details['orderId'] ??
         details['qr_id'] ??
         details['qrId'];
@@ -144,7 +148,8 @@ class InvoicePayload {
   factory InvoicePayload.fromPrintJob(PrintJob job, List<TaxModel> taxes) {
     if (taxes.isEmpty) {
       print(
-          '[INVOICE_PAYLOAD] Lista de taxes está vacía. Los IDs de impuestos pueden ser incorrectos.');
+        '[INVOICE_PAYLOAD] Lista de taxes está vacía. Los IDs de impuestos pueden ser incorrectos.',
+      );
     }
 
     // Helper para obtener el ID correcto del tax según el porcentaje
@@ -214,9 +219,9 @@ class InvoicePayload {
           : originalUnitPrice * quantity;
       final double taxableBase =
           ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
-        originalTaxableBase,
-        taxFactor,
-      );
+            originalTaxableBase,
+            taxFactor,
+          );
 
       final double taxPercentage = (itemModel.iva) + 0.0;
       final double taxAmount = ApplyPaymentMethodDiscountUseCase.round2(
@@ -245,18 +250,18 @@ class InvoicePayload {
       ];
 
       final vatPerception = itemModel.product.vatPerception;
-      if (job.vatPerception > 0 &&
-          vatPerception != null &&
-          vatPerception > 0) {
+      if (job.vatPerception > 0 && vatPerception != null && vatPerception > 0) {
         final vatPerceptionAmount = ApplyPaymentMethodDiscountUseCase.round2(
           taxableBase * (vatPerception / 100.0),
         );
-        itemTaxes.add(TaxModel(
-          id: 6,
-          percentage: vatPerception,
-          amount: vatPerceptionAmount,
-          provinceId: null,
-        ));
+        itemTaxes.add(
+          TaxModel(
+            id: 6,
+            percentage: vatPerception,
+            amount: vatPerceptionAmount,
+            provinceId: null,
+          ),
+        );
       }
 
       final internalTax = itemModel.product.internalTax;
@@ -268,16 +273,18 @@ class InvoicePayload {
         final baseAmount = originalUnitPrice * quantity * fractional;
         final internalTaxAmount =
             ApplyPaymentMethodDiscountUseCase.scaleTaxAmount(
-          itemTotalWithInternalTax - baseAmount,
-          taxFactor,
-        );
+              itemTotalWithInternalTax - baseAmount,
+              taxFactor,
+            );
 
-        itemTaxes.add(TaxModel(
-          id: 7,
-          percentage: internalTaxRate,
-          amount: internalTaxAmount,
-          provinceId: null,
-        ));
+        itemTaxes.add(
+          TaxModel(
+            id: 7,
+            percentage: internalTaxRate,
+            amount: internalTaxAmount,
+            provinceId: null,
+          ),
+        );
       }
 
       final isRemove = cartLogItem.type == 'remove';
@@ -300,11 +307,13 @@ class InvoicePayload {
         'originalUnitPrice': originalUnitPrice,
         'priceListId': job.priceListId,
         'taxes': itemTaxes
-            .map((t) => {
-                  'id': t.id,
-                  'percentage': t.percentage,
-                  'amount': t.amount,
-                })
+            .map(
+              (t) => {
+                'id': t.id,
+                'percentage': t.percentage,
+                'amount': t.amount,
+              },
+            )
             .toList(),
         'is_weighted': isWeighted ? "S" : "N",
         'net_weight': isWeighted ? itemModel.product.netWeight : null,
@@ -323,7 +332,10 @@ class InvoicePayload {
       } catch (e) {
         final taxId = getTaxIdByPercentage(percentage);
         matchedTax = TaxModel(
-            id: taxId, percentage: percentage, description: 'IVA $percentage%');
+          id: taxId,
+          percentage: percentage,
+          description: 'IVA $percentage%',
+        );
       }
       return TaxModel(
         id: matchedTax.id,
@@ -346,12 +358,14 @@ class InvoicePayload {
         );
       }
 
-      totalTax.add(TaxModel(
-        id: iibbTaxModel.id,
-        percentage: job.iibbTaxPercentage,
-        amount: double.parse(job.iibbTax.toStringAsFixed(2)),
-        provinceId: job.client?.provinceId,
-      ));
+      totalTax.add(
+        TaxModel(
+          id: iibbTaxModel.id,
+          percentage: job.iibbTaxPercentage,
+          amount: double.parse(job.iibbTax.toStringAsFixed(2)),
+          provinceId: job.client?.provinceId,
+        ),
+      );
     }
 
     if (job.vatPerception > 0) {
@@ -366,12 +380,14 @@ class InvoicePayload {
         );
       }
 
-      totalTax.add(TaxModel(
-        id: vatPerceptionTaxModel.id,
-        percentage: null,
-        amount: double.parse(job.vatPerception.toStringAsFixed(2)),
-        provinceId: null,
-      ));
+      totalTax.add(
+        TaxModel(
+          id: vatPerceptionTaxModel.id,
+          percentage: null,
+          amount: double.parse(job.vatPerception.toStringAsFixed(2)),
+          provinceId: null,
+        ),
+      );
     }
 
     if (job.internalTax > 0) {
@@ -386,15 +402,18 @@ class InvoicePayload {
         );
       }
 
-      totalTax.add(TaxModel(
-        id: internalTaxModel.id,
-        percentage: null,
-        amount: double.parse(job.internalTax.toStringAsFixed(2)),
-        provinceId: null,
-      ));
+      totalTax.add(
+        TaxModel(
+          id: internalTaxModel.id,
+          percentage: null,
+          amount: double.parse(job.internalTax.toStringAsFixed(2)),
+          provinceId: null,
+        ),
+      );
     }
 
-    final methods = job.paymentMethods ??
+    final methods =
+        job.paymentMethods ??
         (job.paymentMethod != null ? [job.paymentMethod!] : <PaymentMethod>[]);
 
     return InvoicePayload(
@@ -407,8 +426,11 @@ class InvoicePayload {
           id: pm.id,
           amount: pm.amount,
           discount: pm.discount,
-          discountMode: pm.adjustmentDisplayMode?.storageValue ??
+          discountMode:
+              pm.adjustmentDisplayMode?.storageValue ??
               discountMode.storageValue,
+          cardType: pm.selectedCardType?.type,
+          installments: pm.selectedInstallment?.quantity,
           details: pm.details != null
               ? PaymentMethodDetailRequest(
                   accountOwner: pm.details!.accountOwner,

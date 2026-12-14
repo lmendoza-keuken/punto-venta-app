@@ -85,7 +85,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     iconColor: Colors.teal,
                     backgroundColor: Colors.teal.withValues(alpha: 0.1),
                     title: 'Configurar Metodos de Pago',
-                    subtitle: 'Vincular metodos de pago con sucursales',
+                    subtitle:
+                        'Sucursales, %, QR, tarjetas y cuotas',
                     onTap: () {
                       final navigatorContext = Navigator.of(context).context;
                       Navigator.of(context).pop();

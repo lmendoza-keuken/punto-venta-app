@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/cart/payment_card_selection_dialogs.dart';
 
 /// Diálogo para seleccionar el método de pago principal (Flujo único)
 void showPaymentMethodsSelectorDialog({
@@ -9,7 +10,7 @@ void showPaymentMethodsSelectorDialog({
   required List<PaymentMethod> paymentMethods,
   required PaymentMethod? selectedPaymentMethod,
   required IconData Function(String description, String shortDescription)
-      getPaymentMethodIcon,
+  getPaymentMethodIcon,
   required Function(PaymentMethod pm) onSelected,
 }) {
   showDialog(
@@ -22,9 +23,7 @@ void showPaymentMethodsSelectorDialog({
           'Seleccionar Método de Pago',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: double.maxFinite,
@@ -38,7 +37,9 @@ void showPaymentMethodsSelectorDialog({
                 children: paymentMethods.map((pm) {
                   final isSelected = selectedPaymentMethod?.id == pm.id;
                   final icon = getPaymentMethodIcon(
-                      pm.description, pm.shortDescription);
+                    pm.description,
+                    pm.shortDescription,
+                  );
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8.0),
@@ -47,8 +48,16 @@ void showPaymentMethodsSelectorDialog({
                       borderRadius: BorderRadius.circular(12),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () {
-                          onSelected(pm);
+                        onTap: () async {
+                          final resolved =
+                              await resolvePaymentMethodCardSelection(
+                                context: dialogContext,
+                                method: pm,
+                              );
+                          if (resolved == null || !dialogContext.mounted) {
+                            return;
+                          }
+                          onSelected(resolved);
                           Navigator.of(dialogContext).pop();
                         },
                         borderRadius: BorderRadius.circular(12),
@@ -73,8 +82,9 @@ void showPaymentMethodsSelectorDialog({
                                 padding: const EdgeInsets.all(8),
                                 decoration: BoxDecoration(
                                   color: isSelected
-                                      ? AppColors.primary
-                                          .withValues(alpha: 0.15)
+                                      ? AppColors.primary.withValues(
+                                          alpha: 0.15,
+                                        )
                                       : Colors.grey.shade100,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
@@ -101,7 +111,9 @@ void showPaymentMethodsSelectorDialog({
                                       ),
                                     ),
                                     Text(
-                                      pm.shortDescription,
+                                      pm.hasCardTypes
+                                          ? '${pm.shortDescription} · elegir tarjeta/cuotas'
+                                          : pm.shortDescription,
                                       style: const TextStyle(
                                         color: Colors.grey,
                                         fontSize: 12,
@@ -155,7 +167,7 @@ void handleAddPaymentMethodPressed({
   required double totalAmount,
   required double totalAllocated,
   required IconData Function(String description, String shortDescription)
-      getPaymentMethodIcon,
+  getPaymentMethodIcon,
   required void Function(PaymentMethod pm, double defaultAmount) onMethodAdded,
 }) {
   final remaining = ApplyPaymentMethodDiscountUseCase.round2(
@@ -197,7 +209,7 @@ void showAddPaymentMethodDialog({
   required double totalAmount,
   required double totalAllocated,
   required IconData Function(String description, String shortDescription)
-      getPaymentMethodIcon,
+  getPaymentMethodIcon,
   required Function(PaymentMethod pm, double defaultAmount) onMethodAdded,
 }) {
   final selectedIds = selectedPayments.map((pm) => pm.id).toSet();
@@ -221,9 +233,7 @@ void showAddPaymentMethodDialog({
           'Agregar Método de Pago',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: double.maxFinite,
@@ -236,7 +246,9 @@ void showAddPaymentMethodDialog({
                 mainAxisSize: MainAxisSize.min,
                 children: available.map((pm) {
                   final icon = getPaymentMethodIcon(
-                      pm.description, pm.shortDescription);
+                    pm.description,
+                    pm.shortDescription,
+                  );
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8.0),
@@ -245,11 +257,18 @@ void showAddPaymentMethodDialog({
                       borderRadius: BorderRadius.circular(12),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
-                        onTap: () {
+                        onTap: () async {
+                          final resolved =
+                              await resolvePaymentMethodCardSelection(
+                                context: dialogContext,
+                                method: pm,
+                              );
+                          if (resolved == null || !dialogContext.mounted) {
+                            return;
+                          }
                           final remaining = totalAmount - totalAllocated;
-                          final defaultAmount =
-                              remaining > 0 ? remaining : 0.0;
-                          onMethodAdded(pm, defaultAmount);
+                          final defaultAmount = remaining > 0 ? remaining : 0.0;
+                          onMethodAdded(resolved, defaultAmount);
                           Navigator.of(dialogContext).pop();
                         },
                         borderRadius: BorderRadius.circular(12),
@@ -272,11 +291,7 @@ void showAddPaymentMethodDialog({
                                   color: Colors.grey.shade100,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: Icon(
-                                  icon,
-                                  color: Colors.grey,
-                                  size: 20,
-                                ),
+                                child: Icon(icon, color: Colors.grey, size: 20),
                               ),
                               const SizedBox(width: 12),
                               Expanded(
@@ -329,7 +344,7 @@ void showChangePaymentMethodDialog({
   required List<PaymentMethod> selectedPayments,
   required int replaceIndex,
   required IconData Function(String description, String shortDescription)
-      getPaymentMethodIcon,
+  getPaymentMethodIcon,
   required void Function(PaymentMethod pm) onMethodSelected,
 }) {
   if (replaceIndex < 0 || replaceIndex >= selectedPayments.length) return;
@@ -345,7 +360,6 @@ void showChangePaymentMethodDialog({
   }
 
   final available = allMethods.where((pm) {
-    if (pm.id == current.id) return false;
     if (_isCashPaymentMethod(pm) && otherCashIds.contains(pm.id)) {
       return false;
     }
@@ -362,9 +376,7 @@ void showChangePaymentMethodDialog({
           'Cambiar Método de Pago',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         content: ConstrainedBox(
           constraints: BoxConstraints(
             maxWidth: double.maxFinite,
@@ -381,8 +393,11 @@ void showChangePaymentMethodDialog({
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: available.map((pm) {
+                        final isCurrent = pm.id == current.id;
                         final icon = getPaymentMethodIcon(
-                            pm.description, pm.shortDescription);
+                          pm.description,
+                          pm.shortDescription,
+                        );
 
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8.0),
@@ -391,8 +406,17 @@ void showChangePaymentMethodDialog({
                             borderRadius: BorderRadius.circular(12),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
-                              onTap: () {
-                                onMethodSelected(pm);
+                              onTap: () async {
+                                final resolved =
+                                    await resolvePaymentMethodCardSelection(
+                                      context: dialogContext,
+                                      method: pm,
+                                    );
+                                if (resolved == null ||
+                                    !dialogContext.mounted) {
+                                  return;
+                                }
+                                onMethodSelected(resolved);
                                 Navigator.of(dialogContext).pop();
                               },
                               borderRadius: BorderRadius.circular(12),
@@ -400,11 +424,15 @@ void showChangePaymentMethodDialog({
                               child: Container(
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: Colors.transparent,
+                                  color: isCurrent
+                                      ? AppColors.primary.withValues(alpha: 0.1)
+                                      : Colors.transparent,
                                   borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: Colors.grey.shade300,
-                                    width: 1,
+                                    color: isCurrent
+                                        ? AppColors.primary
+                                        : Colors.grey.shade300,
+                                    width: isCurrent ? 2 : 1,
                                   ),
                                 ),
                                 child: Row(
@@ -412,12 +440,18 @@ void showChangePaymentMethodDialog({
                                     Container(
                                       padding: const EdgeInsets.all(8),
                                       decoration: BoxDecoration(
-                                        color: Colors.grey.shade100,
+                                        color: isCurrent
+                                            ? AppColors.primary.withValues(
+                                                alpha: 0.15,
+                                              )
+                                            : Colors.grey.shade100,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Icon(
                                         icon,
-                                        color: Colors.grey,
+                                        color: isCurrent
+                                            ? AppColors.primary
+                                            : Colors.grey,
                                         size: 20,
                                       ),
                                     ),
@@ -429,13 +463,17 @@ void showChangePaymentMethodDialog({
                                         children: [
                                           Text(
                                             pm.description,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.normal,
+                                            style: TextStyle(
+                                              fontWeight: isCurrent
+                                                  ? FontWeight.bold
+                                                  : FontWeight.normal,
                                               fontSize: 15,
                                             ),
                                           ),
                                           Text(
-                                            pm.shortDescription,
+                                            pm.hasCardTypes
+                                                ? '${pm.shortDescription} · elegir tarjeta/cuotas'
+                                                : pm.shortDescription,
                                             style: const TextStyle(
                                               color: Colors.grey,
                                               fontSize: 12,
@@ -444,6 +482,11 @@ void showChangePaymentMethodDialog({
                                         ],
                                       ),
                                     ),
+                                    if (isCurrent)
+                                      const Icon(
+                                        Icons.check_circle,
+                                        color: AppColors.primary,
+                                      ),
                                   ],
                                 ),
                               ),

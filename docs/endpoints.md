@@ -58,7 +58,7 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | GET | `tickets/` | `CompletedOrdersService` — `completed_orders_remote_datasource.dart` |
 | GET | `tickets/{id}` | idem |
 
-`POST tickets/` paymentMethods: `id`, `amount` (ajustado), `discount` (% medio), `discountMode` (`footer`\|`itemInline`\|`itemLevel`), `details` opcionales. Root: `discount` = % neto (= `items[].discount`); `total` = suma a cobrar. En `items[]`: `originalUnitPrice` (base), `unitPrice` (ajustado), `discount` (% neto); impuestos × taxFactor.
+`POST tickets/` paymentMethods: `id`, `amount` (ajustado), `discount` (% medio), `discountMode` (`footer`\|`itemInline`\|`itemLevel`), `card_type` y `installments` si el cobro eligió tarjeta/cuotas, `details` opcionales. Root: `discount` = % neto (= `items[].discount`); `total` = suma a cobrar. En `items[]`: `originalUnitPrice` (base), `unitPrice` (ajustado), `discount` (% neto); impuestos × taxFactor. El ticket imprime marca y cuotas bajo el medio.
 
 ### Returns
 
@@ -110,10 +110,43 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | Method | Path | Service / file |
 |--------|------|----------------|
 | GET | `payment_methods/` | `PaymentMethodService` — `payment_method_remote_datasource.dart` |
-| GET | `configuration/payment_methods/` | idem |
-| PUT | `configuration/payment_methods/` | idem |
+| GET | `configuration/payment_methods/v2` | idem — settings: sucursales, `%`, QR, días, `discount_mode` y `card_types` con IDs |
+| PUT | `configuration/payment_methods/v2` | idem — mismo shape; el backend sincroniza `%`, QR, `discount_mode` y tarjetas/cuotas |
 
-`GET payment_methods/` incluye `discount` (double?, % con signo). Front: `PaymentMethodModel` / entidad `PaymentMethod`.
+`GET payment_methods/` — catálogo de caja. Front: `PaymentMethodModel` / entidad `PaymentMethod`.
+Campos:
+- `id`, `description`, `short_description`, `deleted_at`
+- `discount` (double?, % con signo del medio)
+- `discount_enabled_weekdays`: `[1..7]` (`1`=lun … `7`=dom). Vacío `[]` = % nunca. En métodos **con cuotas** el backend manda `[]`; los días reales van en cada cuota.
+- `qr_type` opcional (`MP` \| `PVS`)
+- `card_types` (solo si el método tiene tarjetas): lista de marcas **sin IDs**
+  - `type` (`visa` \| `mastercard` \| `amex` \| `naranja` \| …), `description`
+  - `installments[]`: `quantity` (cuotas), `discount` (% de esa cuota), `discount_enabled_weekdays` (`[1..7]`)
+
+Caja usa este catálogo como fuente de `%` y días. Si una cuota llega sin `discount_enabled_weekdays`, se completan desde `GET configuration/payment_methods/v2`.
+
+Settings de tarjetas/cuotas: `GET`/`PUT configuration/payment_methods/v2`. El PUT envía `card_types` sin IDs (`type`, `description`, `installments[].quantity/discount/discount_enabled_weekdays`); el backend crea/actualiza/borra. El GET/response incluye `id` de tarjeta y cuota.
+
+Ejemplo: [`docs/examples/payment_methods_response_example.json`](examples/payment_methods_response_example.json).
+
+En cobro, si el medio tiene `card_types`, el PDV pide marca + cuota. El `%` efectivo es el de la cuota (`effectiveDiscount`). En `POST tickets/` cada medio puede llevar:
+- `card_type` (`visa` \| …)
+- `installments` (cantidad)
+- `discount` = % efectivo de la cuota (o del medio si no hay cuota)
+
+`GET`/`PUT configuration/payment_methods/v2` — cada ítem de `payment_methods_config` incluye:
+- `payment_method_id`, `branches_selected`
+- `discount` (% del medio; positivo descuento, negativo recargo)
+- `qr_type` (`MP` \| `PVS` \| `null` para sacar el QR)
+- `discount_enabled_weekdays` del **método** (sin cuotas: efectivo, transferencia, cuenta corriente, QR):
+  - **PUT** (request): `["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]`
+  - **GET** (response): `[1,2,3,4,5,6,7]` (`1`=lun … `7`=dom)
+  - vacío `[]` = % nunca; omitido en GET viejo → default todos
+- Si el método **tiene cuotas**, los días de verdad van en cada cuota. El campo del método puede ir `[]` (o default de UI). Front: `card_types` con cuotas → `installment.discount_enabled_weekdays`; si no → días del método.
+- `card_types[]`:
+  - **PUT**: `type`, `description`, `installments[{quantity, discount, discount_enabled_weekdays}]` (sin IDs; días en `Mon`…`Sun`)
+  - **GET**: además `id` de tarjeta y de cada cuota; días de cuota en `[1..7]`
+- `discount_mode`: cómo se muestra desc./recargo en el ticket (`footer` \| `itemInline` \| `itemLevel`). Viaja en GET y PUT. SharedPreferences queda como espejo local.
 
 ### Ticket config / clients / suppliers / taxes
 

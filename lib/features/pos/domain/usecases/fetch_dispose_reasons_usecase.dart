@@ -6,5 +6,7 @@ class FetchDisposeReasonsUsecase {
 
   FetchDisposeReasonsUsecase(this.repository);
 
+  List<DisposeReason>? get cached => repository.cachedDisposeReasons;
+
   Future<List<DisposeReason>> call() => repository.fetchDisposeReasons();
 }

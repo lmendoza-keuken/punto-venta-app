@@ -125,6 +125,14 @@ import 'package:punto_venta_app/features/pos/domain/usecases/fetch_pdv_config_us
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/save_payment_methods_config_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_method_card_types_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/create_payment_card_type_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/update_payment_card_type_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/delete_payment_card_type_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/create_payment_installment_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/update_payment_installment_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/delete_payment_installment_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/patch_payment_method_local_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_return_reasons_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_returns_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/generate_credit_note_usecase.dart';
@@ -148,6 +156,7 @@ import 'package:punto_venta_app/features/pos/domain/usecases/run_payment_method_
 import 'package:punto_venta_app/features/pos/presentation/bloc/checkout/checkout_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/clients/clients_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/payment_methods/payment_methods_bloc.dart';
+import 'package:punto_venta_app/features/pos/presentation/bloc/payment_method_cards_admin/payment_method_cards_admin_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/pdv_config/pdv_config_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/price_list_types/price_list_types_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/printer/printer_bloc.dart';
@@ -215,20 +224,13 @@ Future<void> init() async {
   sl.registerLazySingleton<FirestoreUpdateDatasource>(
     () => FirestoreUpdateDatasourceImpl(),
   );
-  sl.registerLazySingleton<UpdateDownloader>(
-    () => UpdateDownloaderImpl(),
-  );
+  sl.registerLazySingleton<UpdateDownloader>(() => UpdateDownloaderImpl());
   sl.registerLazySingleton<AppUpdateRepository>(
-    () => AppUpdateRepositoryImpl(
-      firestoreDatasource: sl(),
-      downloader: sl(),
-    ),
+    () => AppUpdateRepositoryImpl(firestoreDatasource: sl(), downloader: sl()),
   );
   sl.registerLazySingleton(() => CheckForUpdateUseCase(sl()));
   sl.registerLazySingleton(() => DownloadAndInstallUpdateUseCase(sl()));
-  sl.registerFactory(
-    () => AppUpdateCubit(downloadAndInstallUpdate: sl()),
-  );
+  sl.registerFactory(() => AppUpdateCubit(downloadAndInstallUpdate: sl()));
   // Android Play Store flexible update (Remote Config + InAppUpdate)
   sl.registerLazySingleton(() => RemoteConfigService());
   sl.registerLazySingleton(() => PlayFlexibleUpdateCubit());
@@ -238,15 +240,17 @@ Future<void> init() async {
 
   //! Features - Auth
   // Bloc
-  sl.registerFactory(() => AuthBloc(
-        loginWithGoogleUsecase: sl(),
-        loginWithEmailUsecase: sl(),
-        selectCompanyUsecase: sl(),
-        authenticateUserUseCase: sl(),
-        logoutUsecase: sl(),
-        changeCashierUseCase: sl(),
-        refreshCompaniesUseCase: sl(),
-      ));
+  sl.registerFactory(
+    () => AuthBloc(
+      loginWithGoogleUsecase: sl(),
+      loginWithEmailUsecase: sl(),
+      selectCompanyUsecase: sl(),
+      authenticateUserUseCase: sl(),
+      logoutUsecase: sl(),
+      changeCashierUseCase: sl(),
+      refreshCompaniesUseCase: sl(),
+    ),
+  );
 
   // Use cases
   sl.registerLazySingleton(() => LoginWithGoogleUsecase(sl()));
@@ -303,10 +307,8 @@ Future<void> init() async {
   );
   sl.registerLazySingleton(() => PvsService());
   sl.registerLazySingleton<PvsRepository>(
-    () => PvsRepositoryImpl(
-      mercadoPagoRemoteDataSource: sl(),
-      pvsService: sl(),
-    ),
+    () =>
+        PvsRepositoryImpl(mercadoPagoRemoteDataSource: sl(), pvsService: sl()),
   );
 
   // Alta usuario PVS (Storage + Firestore)
@@ -342,12 +344,8 @@ Future<void> init() async {
       deletePvsRegistrationUsecase: sl(),
     ),
   );
-  sl.registerLazySingleton<UserApiService>(
-    () => UserApiService(sl()),
-  );
-  sl.registerLazySingleton<UserApiDataSource>(
-    () => UserApiDataSourceImpl(),
-  );
+  sl.registerLazySingleton<UserApiService>(() => UserApiService(sl()));
+  sl.registerLazySingleton<UserApiDataSource>(() => UserApiDataSourceImpl());
   sl.registerLazySingleton<PrinterLocalDataSource>(
     () => PrinterLocalDataSourceImpl(sharedPreferences: sl()),
   );
@@ -355,13 +353,9 @@ Future<void> init() async {
     () => PdvLocalDataSourceImpl(sharedPreferences: sl()),
   );
   sl.registerLazySingleton<PaymentAdjustmentDisplayLocalDataSource>(
-    () => PaymentAdjustmentDisplayLocalDataSourceImpl(
-      sharedPreferences: sl(),
-    ),
+    () => PaymentAdjustmentDisplayLocalDataSourceImpl(sharedPreferences: sl()),
   );
-  sl.registerLazySingleton<PdvService>(
-    () => PdvService(sl()),
-  );
+  sl.registerLazySingleton<PdvService>(() => PdvService(sl()));
   sl.registerLazySingleton<PdvRemoteDataSource>(
     () => PdvRemoteDataSourceImpl(),
   );
@@ -377,90 +371,118 @@ Future<void> init() async {
 
   //! Features - POS
   // Bloc
-  sl.registerFactory(() => CashRegisterCubit(
-        getStatusUseCase: sl(),
-        openUseCase: sl(),
-        closeUseCase: sl(),
-      ));
-  sl.registerFactory(() =>
-      ProductBloc(
-        getProductsUsecase: sl(),
-        priceListLocalDataSource: sl(),
-        fetchBranchesUsecase: sl(),
-        fetchReturnReasonsUsecase: sl(),
-        getTaxesUsecase: sl(),
-      ));
-  sl.registerFactory(() => CartBloc(
-        manageCartUsecase: sl(),
-        sharedPreferences: sl(),
-      ));
+  sl.registerFactory(
+    () => CashRegisterCubit(
+      getStatusUseCase: sl(),
+      openUseCase: sl(),
+      closeUseCase: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => ProductBloc(
+      getProductsUsecase: sl(),
+      priceListLocalDataSource: sl(),
+      fetchBranchesUsecase: sl(),
+      fetchReturnReasonsUsecase: sl(),
+      getTaxesUsecase: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => CartBloc(manageCartUsecase: sl(), sharedPreferences: sl()),
+  );
   sl.registerFactory(() => UiBloc());
-  sl.registerFactory(() => SavedOrdersBloc(
-        saveOrderUsecase: sl(),
-        loadSavedOrdersUsecase: sl(),
-        sharedPreferences: sl(),
-      ));
-  sl.registerFactory(() => RefundsCubit(
-        repository: sl(),
-        authLocalDataSource: sl(),
-        fiscalIssuerDataRepository: sl(),
-        branchLocalDataSource: sl(),
-      ));
-  sl.registerFactory(() =>
-      ReportsBloc(getReportsUsecase: sl(), annulTicketUsecase: sl()));
+  sl.registerFactory(
+    () => SavedOrdersBloc(
+      saveOrderUsecase: sl(),
+      loadSavedOrdersUsecase: sl(),
+      sharedPreferences: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => RefundsCubit(
+      repository: sl(),
+      authLocalDataSource: sl(),
+      fiscalIssuerDataRepository: sl(),
+      branchLocalDataSource: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => ReportsBloc(getReportsUsecase: sl(), annulTicketUsecase: sl()),
+  );
   sl.registerFactory(() => SettlementsBloc(getSettlementsUsecase: sl()));
-  sl.registerFactory(() => ClientsBloc(
-        getClients: sl(),
-        addClient: sl(),
-        deleteClient: sl(),
-        priceListLocalDataSource: sl(),
-        pdvLocalDataSource: sl(),
-      ));
-  sl.registerFactory(() => SupplierPaymentsBloc(
-        getSuppliers: sl(),
-        makePayment: sl(),
-      ));
-  sl.registerFactory(() => PaymentMethodsBloc(
-        fetchPaymentMethods: sl(),
-        fetchPaymentMethodsConfig: sl(),
-        savePaymentMethodsConfig: sl(),
-        adjustmentDisplayLocalDataSource: sl(),
-      ));
-  sl.registerLazySingleton(() => PriceListTypesBloc(
-        fetchPriceListTypesUsecase: sl(),
-        repository: sl(),
-      ));
-  sl.registerLazySingleton(() => PdvConfigBloc(
-        fetchPdvConfigUsecase: sl(),
-        fetchBranchesUsecase: sl(),
-        getVatCategoriesUsecase: sl(),
-        repository: sl(),
-      ));
-  sl.registerFactory(() => CheckoutBloc(
-        authLocalDataSource: sl(),
-        pdvLocalDataSource: sl(),
-        priceListLocalDataSource: sl(),
-        branchLocalDataSource: sl(),
-        vatCategoryLocalDataSource: sl(),
-        fiscalIssuerDataRepository: sl(),
-        completeOrderUsecase: sl(),
-        getTicketConfigUsecase: sl(),
-        sendInvoiceUseCase: sl(),
-        processPartialReturnUseCase: sl(),
-        processStockDisposeUseCase: sl(),
-        calculateOrderTaxesUseCase: sl(),
-        trackComprobanteAndMaybeCheckUpdate: sl(),
-        sharedPreferences: sl(),
-        qrOrderIdLocalDataSource: sl(),
-      ));
+  sl.registerFactory(
+    () => ClientsBloc(
+      getClients: sl(),
+      addClient: sl(),
+      deleteClient: sl(),
+      priceListLocalDataSource: sl(),
+      pdvLocalDataSource: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => SupplierPaymentsBloc(getSuppliers: sl(), makePayment: sl()),
+  );
+  sl.registerFactory(
+    () => PaymentMethodsBloc(
+      fetchPaymentMethods: sl(),
+      fetchPaymentMethodsConfig: sl(),
+      savePaymentMethodsConfig: sl(),
+      adjustmentDisplayLocalDataSource: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => PaymentMethodCardsAdminBloc(
+      fetchCardTypes: sl(),
+      createCardType: sl(),
+      updateCardType: sl(),
+      deleteCardType: sl(),
+      createInstallment: sl(),
+      updateInstallment: sl(),
+      deleteInstallment: sl(),
+      patchLocalConfig: sl(),
+    ),
+  );
+  sl.registerLazySingleton(
+    () =>
+        PriceListTypesBloc(fetchPriceListTypesUsecase: sl(), repository: sl()),
+  );
+  sl.registerLazySingleton(
+    () => PdvConfigBloc(
+      fetchPdvConfigUsecase: sl(),
+      fetchBranchesUsecase: sl(),
+      getVatCategoriesUsecase: sl(),
+      repository: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => CheckoutBloc(
+      authLocalDataSource: sl(),
+      pdvLocalDataSource: sl(),
+      priceListLocalDataSource: sl(),
+      branchLocalDataSource: sl(),
+      vatCategoryLocalDataSource: sl(),
+      fiscalIssuerDataRepository: sl(),
+      completeOrderUsecase: sl(),
+      getTicketConfigUsecase: sl(),
+      sendInvoiceUseCase: sl(),
+      processPartialReturnUseCase: sl(),
+      processStockDisposeUseCase: sl(),
+      calculateOrderTaxesUseCase: sl(),
+      trackComprobanteAndMaybeCheckUpdate: sl(),
+      sharedPreferences: sl(),
+      qrOrderIdLocalDataSource: sl(),
+    ),
+  );
 
   sl.registerLazySingleton(() => const ApplyPaymentMethodDiscountUseCase());
   sl.registerLazySingleton(() => const RunPaymentMethodCycleUseCase());
-  sl.registerLazySingleton(() => CalculateOrderTaxesUseCase(
-        pdvLocalDataSource: sl(),
-        branchLocalDataSource: sl(),
-        vatCategoryLocalDataSource: sl(),
-      ));
+  sl.registerLazySingleton(
+    () => CalculateOrderTaxesUseCase(
+      pdvLocalDataSource: sl(),
+      branchLocalDataSource: sl(),
+      vatCategoryLocalDataSource: sl(),
+    ),
+  );
 
   // sl.registerFactory(() => PrinterBloc(printTicketUsecase: sl()));
 
@@ -487,6 +509,14 @@ Future<void> init() async {
   sl.registerLazySingleton(() => FetchPaymentMethodsUsecase(sl()));
   sl.registerLazySingleton(() => FetchPaymentMethodsConfigUsecase(sl()));
   sl.registerLazySingleton(() => SavePaymentMethodsConfigUsecase(sl()));
+  sl.registerLazySingleton(() => FetchPaymentMethodCardTypesUsecase(sl()));
+  sl.registerLazySingleton(() => CreatePaymentCardTypeUsecase(sl()));
+  sl.registerLazySingleton(() => UpdatePaymentCardTypeUsecase(sl()));
+  sl.registerLazySingleton(() => DeletePaymentCardTypeUsecase(sl()));
+  sl.registerLazySingleton(() => CreatePaymentInstallmentUsecase(sl()));
+  sl.registerLazySingleton(() => UpdatePaymentInstallmentUsecase(sl()));
+  sl.registerLazySingleton(() => DeletePaymentInstallmentUsecase(sl()));
+  sl.registerLazySingleton(() => PatchPaymentMethodLocalConfigUsecase(sl()));
   sl.registerLazySingleton(() => FetchPdvConfigUsecase(sl()));
   sl.registerLazySingleton(() => GetCashRegisterStatusUseCase(sl()));
   sl.registerLazySingleton(() => OpenCashRegisterUseCase(sl()));
@@ -498,35 +528,45 @@ Future<void> init() async {
   sl.registerLazySingleton(() => CreateDisposeReasonUsecase(sl()));
   sl.registerLazySingleton(() => DeleteDisposeReasonUsecase(sl()));
   sl.registerLazySingleton(() => FetchReturnsUsecase(sl()));
-  sl.registerLazySingleton(() => GenerateCreditNoteUsecase(
-        returnsRepository: sl(),
-        completedOrdersRepository: sl(),
-      ));
+  sl.registerLazySingleton(
+    () => GenerateCreditNoteUsecase(
+      returnsRepository: sl(),
+      completedOrdersRepository: sl(),
+    ),
+  );
   sl.registerLazySingleton(() => ProcessStockDisposeUseCase(sl()));
-  sl.registerLazySingleton(() => AnnulTicketUsecase(
-        generateCreditNoteUsecase: sl(),
-        mercadoPagoService: sl(),
-        mercadoPagoRepository: sl(),
-        pvsRepository: sl(),
-        returnsRepository: sl(),
-      ));
-  sl.registerLazySingleton(() => ProcessPartialReturnUseCase(
-        returnsRepository: sl(),
-        completedOrdersRepository: sl(),
-      ));
+  sl.registerLazySingleton(
+    () => AnnulTicketUsecase(
+      generateCreditNoteUsecase: sl(),
+      mercadoPagoService: sl(),
+      mercadoPagoRepository: sl(),
+      pvsRepository: sl(),
+      returnsRepository: sl(),
+    ),
+  );
+  sl.registerLazySingleton(
+    () => ProcessPartialReturnUseCase(
+      returnsRepository: sl(),
+      completedOrdersRepository: sl(),
+    ),
+  );
   sl.registerLazySingleton(() => BootstrapMercadoPagoCredentialsUsecase(sl()));
   sl.registerLazySingleton(() => BootstrapPvsCredentialsUsecase(sl()));
-  sl.registerFactory(() => MercadoPagoQrBloc(
-        mercadoPagoService: sl(),
-        mercadoPagoRepository: sl(),
-        authLocalDataSource: sl(),
-        pdvConfigRepository: sl(),
-      ));
-  sl.registerFactory(() => PvsQrBloc(
-        pvsRepository: sl(),
-        authLocalDataSource: sl(),
-        pdvConfigRepository: sl(),
-      ));
+  sl.registerFactory(
+    () => MercadoPagoQrBloc(
+      mercadoPagoService: sl(),
+      mercadoPagoRepository: sl(),
+      authLocalDataSource: sl(),
+      pdvConfigRepository: sl(),
+    ),
+  );
+  sl.registerFactory(
+    () => PvsQrBloc(
+      pvsRepository: sl(),
+      authLocalDataSource: sl(),
+      pdvConfigRepository: sl(),
+    ),
+  );
 
   // sl.registerLazySingleton(() => PrintTicketUsecase(sl()));
 
@@ -541,10 +581,7 @@ Future<void> init() async {
     () => SavedOrdersRepositoryImpl(localDataSource: sl()),
   );
   sl.registerLazySingleton<ReturnsRepository>(
-    () => ReturnsRepositoryImpl(
-      remoteDataSource: sl(),
-      localDataSource: sl(),
-    ),
+    () => ReturnsRepositoryImpl(remoteDataSource: sl(), localDataSource: sl()),
   );
   sl.registerLazySingleton<RefundsRepository>(
     () => RefundsRepositoryImpl(remoteDataSource: sl()),
@@ -566,22 +603,13 @@ Future<void> init() async {
     ),
   );
   sl.registerLazySingleton<ClientRepository>(
-    () => ClientRepositoryImpl(
-      localDataSource: sl(),
-      remoteDataSource: sl(),
-    ),
+    () => ClientRepositoryImpl(localDataSource: sl(), remoteDataSource: sl()),
   );
   sl.registerLazySingleton<SupplierRepository>(
-    () => SupplierRepositoryImpl(
-      localDataSource: sl(),
-      remoteDataSource: sl(),
-    ),
+    () => SupplierRepositoryImpl(localDataSource: sl(), remoteDataSource: sl()),
   );
   sl.registerLazySingleton<TaxRepository>(
-    () => TaxRepositoryImpl(
-      localDataSource: sl(),
-      remoteDataSource: sl(),
-    ),
+    () => TaxRepositoryImpl(localDataSource: sl(), remoteDataSource: sl()),
   );
   sl.registerLazySingleton<VatCategoryRepository>(
     () => VatCategoryRepositoryImpl(
@@ -625,16 +653,12 @@ Future<void> init() async {
   if (kIsWeb) {
     // Datasource para Web
     sl.registerLazySingleton<PrinterWebDatasource>(
-      () => PrinterWebDatasourceImpl(
-        proxyUrl: 'http://localhost:3000',
-      ),
+      () => PrinterWebDatasourceImpl(proxyUrl: 'http://localhost:3000'),
     );
 
     // Repository para Web
     sl.registerLazySingleton<PrinterRepository>(
-      () => PrinterRepositoryImpl(
-        webDatasource: sl(),
-      ),
+      () => PrinterRepositoryImpl(webDatasource: sl()),
     );
   } else {
     // Datasource para Desktop/Mobile
@@ -656,22 +680,15 @@ Future<void> init() async {
   }
 
   // UseCase (compartido)
-  sl.registerLazySingleton(
-    () => PrintTicketUsecase(sl()),
-  );
+  sl.registerLazySingleton(() => PrintTicketUsecase(sl()));
 
   // Bloc (compartido)
   sl.registerFactory(
-    () => PrinterBloc(
-      printTicketUsecase: sl(),
-      printerLocalDataSource: sl(),
-    ),
+    () => PrinterBloc(printTicketUsecase: sl(), printerLocalDataSource: sl()),
   );
 
   // Data sources
-  sl.registerLazySingleton<ProductService>(
-    () => ProductService(sl()),
-  );
+  sl.registerLazySingleton<ProductService>(() => ProductService(sl()));
   sl.registerLazySingleton<ProductRemoteDataSource>(
     () => ProductRemoteDataSourceImpl(),
   );
@@ -681,9 +698,7 @@ Future<void> init() async {
   sl.registerLazySingleton<CompletedOrdersLocalDataSource>(
     () => CompletedOrdersLocalDataSourceImpl(sharedPreferences: sl()),
   );
-  sl.registerLazySingleton<ReturnsService>(
-    () => ReturnsService(sl()),
-  );
+  sl.registerLazySingleton<ReturnsService>(() => ReturnsService(sl()));
   sl.registerLazySingleton<ReturnsRemoteDataSource>(
     () => ReturnsRemoteDataSourceImpl(),
   );
@@ -696,15 +711,11 @@ Future<void> init() async {
   sl.registerLazySingleton<StockDisposeRepository>(
     () => StockDisposeRepositoryImpl(remoteDataSource: sl()),
   );
-  sl.registerLazySingleton<RefundsService>(
-    () => RefundsService(sl()),
-  );
+  sl.registerLazySingleton<RefundsService>(() => RefundsService(sl()));
   sl.registerLazySingleton<RefundsRemoteDataSource>(
     () => RefundsRemoteDataSourceImpl(),
   );
-  sl.registerLazySingleton<SettlementsService>(
-    () => SettlementsService(sl()),
-  );
+  sl.registerLazySingleton<SettlementsService>(() => SettlementsService(sl()));
   sl.registerLazySingleton<SettlementsRemoteDataSource>(
     () => SettlementsRemoteDataSourceImpl(),
   );
@@ -715,34 +726,30 @@ Future<void> init() async {
     () => CompletedOrdersRemoteDataSourceImpl(),
   );
   sl.registerLazySingleton<ClientLocalDataSource>(
-      () => ClientLocalDataSourceImpl(sharedPreferences: sl()));
-  sl.registerLazySingleton<ClientService>(
-    () => ClientService(sl()),
+    () => ClientLocalDataSourceImpl(sharedPreferences: sl()),
   );
+  sl.registerLazySingleton<ClientService>(() => ClientService(sl()));
   sl.registerLazySingleton<ClientRemoteDataSource>(
     () => ClientRemoteDataSourceImpl(),
   );
   sl.registerLazySingleton<SupplierLocalDataSource>(
-      () => SupplierLocalDataSourceImpl(sharedPreferences: sl()));
-  sl.registerLazySingleton<SupplierService>(
-    () => SupplierService(sl()),
+    () => SupplierLocalDataSourceImpl(sharedPreferences: sl()),
   );
+  sl.registerLazySingleton<SupplierService>(() => SupplierService(sl()));
   sl.registerLazySingleton<SupplierRemoteDataSource>(
     () => SupplierRemoteDataSourceImpl(),
   );
   sl.registerLazySingleton<TaxLocalDataSource>(
-      () => TaxLocalDataSourceImpl(sharedPreferences: sl()));
-  sl.registerLazySingleton<TaxService>(
-    () => TaxService(sl()),
+    () => TaxLocalDataSourceImpl(sharedPreferences: sl()),
   );
+  sl.registerLazySingleton<TaxService>(() => TaxService(sl()));
   sl.registerLazySingleton<TaxRemoteDataSource>(
     () => TaxRemoteDataSourceImpl(),
   );
   sl.registerLazySingleton<VatCategoryLocalDataSource>(
-      () => VatCategoryLocalDataSourceImpl(sharedPreferences: sl()));
-  sl.registerLazySingleton<VatCategoryService>(
-    () => VatCategoryService(sl()),
+    () => VatCategoryLocalDataSourceImpl(sharedPreferences: sl()),
   );
+  sl.registerLazySingleton<VatCategoryService>(() => VatCategoryService(sl()));
   sl.registerLazySingleton<VatCategoryRemoteDataSource>(
     () => VatCategoryRemoteDataSourceImpl(),
   );
@@ -750,16 +757,18 @@ Future<void> init() async {
     () => FiscalIssuerDataService(sl()),
   );
   sl.registerLazySingleton<FiscalIssuerDataLocalDatasource>(
-      () => FiscalIssuerDataLocalDatasourceImpl(sharedPreferences: sl()));
-  sl.registerLazySingleton<FiscalIssuerDataRemoteDatasource>(
-      () => FiscalIssuerDataRemoteDatasourceImpl());
-  sl.registerLazySingleton<BranchLocalDataSource>(
-      () => BranchLocalDataSourceImpl(sharedPreferences: sl()));
-  sl.registerLazySingleton<ReturnReasonLocalDataSource>(
-      () => ReturnReasonLocalDataSourceImpl(sharedPreferences: sl()));
-  sl.registerLazySingleton<InvoiceService>(
-    () => InvoiceService(sl()),
+    () => FiscalIssuerDataLocalDatasourceImpl(sharedPreferences: sl()),
   );
+  sl.registerLazySingleton<FiscalIssuerDataRemoteDatasource>(
+    () => FiscalIssuerDataRemoteDatasourceImpl(),
+  );
+  sl.registerLazySingleton<BranchLocalDataSource>(
+    () => BranchLocalDataSourceImpl(sharedPreferences: sl()),
+  );
+  sl.registerLazySingleton<ReturnReasonLocalDataSource>(
+    () => ReturnReasonLocalDataSourceImpl(sharedPreferences: sl()),
+  );
+  sl.registerLazySingleton<InvoiceService>(() => InvoiceService(sl()));
   sl.registerLazySingleton<InvoiceRemoteDataSource>(
     () => InvoiceRemoteDataSourceImpl(taxRepository: sl()),
   );
@@ -784,17 +793,19 @@ Future<void> init() async {
 
   //! Features - Stock
   // Bloc
-  sl.registerFactory(() => StockBloc(
-        getAllProductsUsecase: sl(),
-        getProductStockUsecase: sl(),
-        // createProductUsecase: sl(),
-        // updateProductUsecase: sl(),
-        // deleteProductUsecase: sl(),
-        addStockUsecase: sl(),
-        removeStockUsecase: sl(),
-        adjustStockUsecase: sl(),
-        getStockMovementsUsecase: sl(),
-      ));
+  sl.registerFactory(
+    () => StockBloc(
+      getAllProductsUsecase: sl(),
+      getProductStockUsecase: sl(),
+      // createProductUsecase: sl(),
+      // updateProductUsecase: sl(),
+      // deleteProductUsecase: sl(),
+      addStockUsecase: sl(),
+      removeStockUsecase: sl(),
+      adjustStockUsecase: sl(),
+      getStockMovementsUsecase: sl(),
+    ),
+  );
 
   // Usecases
   sl.registerLazySingleton(() => CreateProductUsecase(sl()));
@@ -819,10 +830,7 @@ Future<void> init() async {
 
   // Datasource
   sl.registerLazySingleton<StockLocalDatasource>(
-    () => StockLocalDatasourceImpl(
-      databaseHelper: sl(),
-      uuid: sl(),
-    ),
+    () => StockLocalDatasourceImpl(databaseHelper: sl(), uuid: sl()),
   );
 
   // Database

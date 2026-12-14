@@ -44,7 +44,7 @@ Definidas en [`lib/app/routes/route_paths.dart`](../lib/app/routes/route_paths.d
 |---------|---------------------|
 | Catálogo / búsqueda / categorías | `ProductBloc`, grid, category tabs |
 | Carrito / órdenes guardadas | `CartBloc`, `SavedOrdersBloc` |
-| Checkout / impuestos / pagos | `CheckoutBloc`, `CheckoutConfirmationCubit`, payment methods; `RunPaymentMethodCycleUseCase` (ciclo por método 1=N: base→%→ajustado→cash/vuelto) + `ApplyPaymentMethodDiscountUseCase`; desc./recargo en ticket vía `PaymentAdjustmentDisplayMode` (`footer` \| `itemInline` \| `itemLevel`, preferencia **por medio** + días habilitados; multi-método aplica varios modos a la vez). Reimpresión desde reportes (preview) restaura `baseTotal` / `paymentAdjustmentNet` / `paymentAdjustmentDisplayMode` y `originalUnitPrice` desde el payload. Detalle: [payment-method-adjustment-flow.md](payment-method-adjustment-flow.md) |
+| Checkout / impuestos / pagos | `CheckoutBloc`, `CheckoutConfirmationCubit`, payment methods; `RunPaymentMethodCycleUseCase` (ciclo por método 1=N: base→%→ajustado→cash/vuelto) + `ApplyPaymentMethodDiscountUseCase`; en débito/crédito con `card_types` se elige marca + cuotas (`effectiveDiscount` = % de la cuota; días del % = días de esa cuota); `POST tickets/` y el ticket llevan `card_type` + `installments`; desc./recargo en ticket vía `PaymentAdjustmentDisplayMode` (`footer` \| `itemInline` \| `itemLevel`, preferencia **por medio** + días habilitados del medio o de la cuota; multi-método aplica varios modos a la vez). Reimpresión desde reportes (preview) restaura `baseTotal` / `paymentAdjustmentNet` / `paymentAdjustmentDisplayMode` y `originalUnitPrice` desde el payload. Detalle: [payment-method-adjustment-flow.md](payment-method-adjustment-flow.md) |
 | QR Mercado Pago / PVS | `MercadoPagoQrBloc`, `PvsQrBloc` |
 | Caja | `CashRegisterCubit` |
 | Reembolsos / devoluciones | `RefundsCubit`, returns use cases |
@@ -53,7 +53,8 @@ Definidas en [`lib/app/routes/route_paths.dart`](../lib/app/routes/route_paths.d
 | Pagos a proveedores | `SupplierPaymentsBloc` |
 | Etiquetas | `ProductLabelsBloc`, `ProductLabelsPage` |
 | Impresión | `PrinterBloc` + templates ESC/POS |
-| Config PDV / listas de precio | `PdvConfigBloc`, `PriceListTypesBloc`, `PaymentMethodsBloc` |
+| Config PDV / listas de precio | `PdvConfigBloc`, `PriceListTypesBloc`, `PaymentMethodsBloc`; caja lee `%` y días de `GET payment_methods/` (método o cuota). Settings de medios: diálogo (GET/PUT `configuration/payment_methods/v2` con `%`, días, `discount_mode` del ticket y tarjetas/cuotas). Sin cuotas, `%` y días en el método; con cuotas, `%` y días por cuota (se ocultan los del método). Al abrir, pinta catálogo + cache de config de la sesión y refresca en segundo plano; cada tarjeta arma el cuerpo al expandir. Cancelar avisa si hay cambios sin guardar |
+| Motivos de mal estado | Diálogo admin `DisposeReasonSettingsDialog`: lista, alta y baja de `stock/dispose-reasons` |
 | Clientes | `ClientsBloc` |
 
 ## BLoC / Cubit scope

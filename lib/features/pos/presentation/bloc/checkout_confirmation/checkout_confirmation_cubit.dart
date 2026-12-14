@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:punto_venta_app/core/utils/confirm_sale_flow_logger.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/cart_item.dart';
@@ -24,6 +25,7 @@ import 'package:punto_venta_app/features/pos/domain/usecases/fetch_pdv_config_us
 import 'package:punto_venta_app/features/pos/data/datasources/payment_adjustment_display_local_datasource.dart';
 import 'package:punto_venta_app/features/pos/data/datasources/pdv_local_datasource.dart';
 import 'package:punto_venta_app/injection_container.dart' as di;
+
 import 'checkout_confirmation_state.dart';
 
 class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
@@ -44,9 +46,24 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
   PaymentAdjustmentDisplayLocalDataSource get _adjustmentPrefs =>
       di.sl<PaymentAdjustmentDisplayLocalDataSource>();
 
-  /// Adjunta modo ticket + días habilitados desde prefs locales.
-  PaymentMethod _hydrateAdjustmentPrefs(PaymentMethod pm) =>
-      _adjustmentPrefs.hydrate(pm);
+  /// Adjunta modo ticket: config v2, luego el del medio, luego local.
+  /// `%` y días quedan los del catálogo.
+  PaymentMethod _hydrateAdjustmentPrefs(PaymentMethod pm) {
+    PaymentAdjustmentDisplayMode? fromConfig;
+    final items = _paymentMethodsConfig?.paymentMethodsConfig;
+    if (items != null) {
+      for (final item in items) {
+        if (item.paymentMethodId == pm.id) {
+          fromConfig = item.discountMode;
+          break;
+        }
+      }
+    }
+    final stamped = fromConfig == null
+        ? pm
+        : pm.copyWith(adjustmentDisplayMode: fromConfig);
+    return _adjustmentPrefs.hydrate(stamped);
+  }
 
   List<PaymentMethod> _hydratePayments(List<PaymentMethod> payments) =>
       payments.map(_hydrateAdjustmentPrefs).toList(growable: false);
@@ -76,18 +93,24 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     try {
       if (cartMode == CartMode.returnMode) {
         final reasons = await fetchReturnReasonsUsecase();
-        emit(state.copyWith(
-          returnReasons: reasons,
-          selectedReturnReasonId:
-              reasons.isNotEmpty ? reasons.first.id : null,
-        ));
+        emit(
+          state.copyWith(
+            returnReasons: reasons,
+            selectedReturnReasonId: reasons.isNotEmpty
+                ? reasons.first.id
+                : null,
+          ),
+        );
       } else if (cartMode == CartMode.disposeMode) {
         final reasons = await fetchDisposeReasonsUsecase();
-        emit(state.copyWith(
-          disposeReasons: reasons,
-          selectedDisposeReasonId:
-              reasons.isNotEmpty ? reasons.first.id : null,
-        ));
+        emit(
+          state.copyWith(
+            disposeReasons: reasons,
+            selectedDisposeReasonId: reasons.isNotEmpty
+                ? reasons.first.id
+                : null,
+          ),
+        );
       }
 
       _allBranches = await di.sl<FetchBranchesUsecase>()();
@@ -98,14 +121,14 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         _pdvConfig = await di.sl<PdvLocalDataSource>().getPdvConfig();
       }
 
-      await _calculateTaxes(cartBloc.state, clientsBloc.state,
-          defaultPaymentMethod: defaultPaymentMethod);
+      await _calculateTaxes(
+        cartBloc.state,
+        clientsBloc.state,
+        defaultPaymentMethod: defaultPaymentMethod,
+      );
       _updateActiveBranch();
     } catch (e) {
-      emit(state.copyWith(
-        isLoading: false,
-        errorMessage: e.toString(),
-      ));
+      emit(state.copyWith(isLoading: false, errorMessage: e.toString()));
     }
   }
 
@@ -118,7 +141,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
   }
 
   void initializePayments(
-      PaymentMethod? defaultPaymentMethod, double totalAmount) {
+    PaymentMethod? defaultPaymentMethod,
+    double totalAmount,
+  ) {
     if (state.selectedPayments.isNotEmpty) return;
     if (defaultPaymentMethod != null) {
       final payments = [
@@ -132,21 +157,33 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         presetCashReceived: true,
         source: 'initializePayments',
       );
-      emit(state.copyWith(
-        selectedPayments: derived.payments,
-        receivedAmount: derived.totalReceived,
-        change: derived.change,
-        adjustedTotal: derived.adjustedTotal,
-        netAdjustment: derived.netAdjustment,
-      ));
+      emit(
+        state.copyWith(
+          selectedPayments: derived.payments,
+          receivedAmount: derived.totalReceived,
+          change: derived.change,
+          adjustedTotal: derived.adjustedTotal,
+          netAdjustment: derived.netAdjustment,
+        ),
+      );
       _updateActiveBranch();
     }
   }
 
   void selectSinglePaymentMethod(PaymentMethod method, double totalAmount) {
+    final current = state.selectedPayments.length == 1
+        ? state.selectedPayments.first
+        : null;
+    final sameIdDifferentCard =
+        current != null &&
+        current.id == method.id &&
+        (current.selectedCardType?.type != method.selectedCardType?.type ||
+            current.selectedInstallment?.quantity !=
+                method.selectedInstallment?.quantity);
+
     if (state.selectedPayments.isEmpty ||
-        (state.selectedPayments.length == 1 &&
-            state.selectedPayments.first.id != method.id)) {
+        (current != null && current.id != method.id) ||
+        sameIdDifferentCard) {
       final payments = [
         _hydrateAdjustmentPrefs(method.copyWith(amount: totalAmount)),
       ];
@@ -156,21 +193,26 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         presetCashReceived: true,
         source: 'selectSinglePaymentMethod',
       );
-      emit(state.copyWith(
-        selectedPayments: derived.payments,
-        receivedAmount: derived.totalReceived,
-        change: derived.change,
-        adjustedTotal: derived.adjustedTotal,
-        netAdjustment: derived.netAdjustment,
-        // Al cambiar de método de pago único, forzamos a recalcular la sucursal por defecto
-        resetActiveBranch: true,
-      ));
+      emit(
+        state.copyWith(
+          selectedPayments: derived.payments,
+          receivedAmount: derived.totalReceived,
+          change: derived.change,
+          adjustedTotal: derived.adjustedTotal,
+          netAdjustment: derived.netAdjustment,
+          // Al cambiar de método de pago único, forzamos a recalcular la sucursal por defecto
+          resetActiveBranch: true,
+        ),
+      );
       _updateActiveBranch();
     }
   }
 
   void addPaymentMethod(
-      PaymentMethod method, double defaultAmount, double totalAmount) {
+    PaymentMethod method,
+    double defaultAmount,
+    double totalAmount,
+  ) {
     final updated = List<PaymentMethod>.from(state.selectedPayments);
     assert(defaultAmount >= 0);
 
@@ -178,8 +220,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     // fijar su base y dejar el saldo al método nuevo. Así el monto persiste.
     if (updated.length == 1) {
       final first = updated[0];
-      final saleTotal =
-          ApplyPaymentMethodDiscountUseCase.round2(totalAmount);
+      final saleTotal = ApplyPaymentMethodDiscountUseCase.round2(totalAmount);
       final fullAdjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         saleTotal,
         first.effectiveDiscount(),
@@ -200,8 +241,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
           collected,
           first.effectiveDiscount(),
         );
-        final clamped =
-            firstBase > saleTotal ? saleTotal : firstBase;
+        final clamped = firstBase > saleTotal ? saleTotal : firstBase;
         updated[0] = first.copyWith(
           amount: clamped,
           receivedAmount: isCash ? collected : null,
@@ -210,10 +250,13 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       }
     }
 
-    final allocated =
-        updated.fold<double>(0.0, (sum, pm) => sum + (pm.amount ?? 0.0));
-    final remaining =
-        ApplyPaymentMethodDiscountUseCase.round2(totalAmount - allocated);
+    final allocated = updated.fold<double>(
+      0.0,
+      (sum, pm) => sum + (pm.amount ?? 0.0),
+    );
+    final remaining = ApplyPaymentMethodDiscountUseCase.round2(
+      totalAmount - allocated,
+    );
     final preloadAmount = remaining > 0 ? remaining : 0.0;
     updated.add(
       _hydrateAdjustmentPrefs(method.copyWith(amount: preloadAmount)),
@@ -226,13 +269,15 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       presetCashReceived: false,
       source: 'addPaymentMethod',
     );
-    emit(state.copyWith(
-      selectedPayments: derived.payments,
-      receivedAmount: derived.totalReceived,
-      change: derived.change,
-      adjustedTotal: derived.adjustedTotal,
-      netAdjustment: derived.netAdjustment,
-    ));
+    emit(
+      state.copyWith(
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
+      ),
+    );
     _updateActiveBranch();
   }
 
@@ -267,15 +312,17 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       presetCashReceived: false,
       source: 'removePaymentMethod',
     );
-    emit(state.copyWith(
-      selectedPayments: derived.payments,
-      receivedAmount: derived.totalReceived,
-      change: derived.change,
-      adjustedTotal: derived.adjustedTotal,
-      netAdjustment: derived.netAdjustment,
-      // Si volvemos a un único método de pago, forzamos a recalcular la sucursal por defecto
-      resetActiveBranch: updated.length == 1,
-    ));
+    emit(
+      state.copyWith(
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
+        // Si volvemos a un único método de pago, forzamos a recalcular la sucursal por defecto
+        resetActiveBranch: updated.length == 1,
+      ),
+    );
     _updateActiveBranch();
   }
 
@@ -290,11 +337,15 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
   ) {
     if (index >= state.selectedPayments.length) return;
     final current = state.selectedPayments[index];
-    if (current.id == method.id &&
-        current.description == method.description) {
+    final sameCardSelection =
+        current.selectedCardType?.type == method.selectedCardType?.type &&
+        current.selectedInstallment?.quantity ==
+            method.selectedInstallment?.quantity;
+    if (current.id == method.id && sameCardSelection) {
       return;
     }
 
+    final sameMethod = current.id == method.id;
     var othersBase = 0.0;
     for (var i = 0; i < state.selectedPayments.length; i++) {
       if (i == index) continue;
@@ -306,24 +357,29 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final preloadBase = remaining > 0 ? remaining : 0.0;
 
     final updated = List<PaymentMethod>.from(state.selectedPayments);
-    updated[index] = method.copyWith(
-      amount: preloadBase,
-      clearReceivedAmount: true,
-    );
+    updated[index] = sameMethod
+        ? method.copyWith(
+            amount: current.amount,
+            receivedAmount: current.receivedAmount,
+            details: current.details ?? method.details,
+          )
+        : method.copyWith(amount: preloadBase, clearReceivedAmount: true);
 
     final derived = _derivePaymentTotals(
       updated,
       totalAmount,
-      presetCashReceived: true,
+      presetCashReceived: !sameMethod,
       source: 'replacePaymentMethod',
     );
-    emit(state.copyWith(
-      selectedPayments: derived.payments,
-      receivedAmount: derived.totalReceived,
-      change: derived.change,
-      adjustedTotal: derived.adjustedTotal,
-      netAdjustment: derived.netAdjustment,
-    ));
+    emit(
+      state.copyWith(
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
+      ),
+    );
     _updateActiveBranch();
   }
 
@@ -392,7 +448,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       updated[0] = updated[0].copyWith(amount: totalAmount);
     }
 
-    if (fillRemainingSlots && updated.length > 1 && index + 1 < updated.length) {
+    if (fillRemainingSlots &&
+        updated.length > 1 &&
+        index + 1 < updated.length) {
       var sumThrough = 0.0;
       for (var j = 0; j <= index; j++) {
         sumThrough += updated[j].amount ?? 0.0;
@@ -422,13 +480,15 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
           ? 'updatePaymentCollectedAmount+saldo'
           : 'updatePaymentCollectedAmount',
     );
-    emit(state.copyWith(
-      selectedPayments: derived.payments,
-      receivedAmount: derived.totalReceived,
-      change: derived.change,
-      adjustedTotal: derived.adjustedTotal,
-      netAdjustment: derived.netAdjustment,
-    ));
+    emit(
+      state.copyWith(
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
+      ),
+    );
   }
 
   /// Compat: trata [amount] como porción base (legado / tests).
@@ -446,25 +506,31 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       presetCashReceived: true,
       source: 'updatePaymentAmount',
     );
-    emit(state.copyWith(
-      selectedPayments: derived.payments,
-      receivedAmount: derived.totalReceived,
-      change: derived.change,
-      adjustedTotal: derived.adjustedTotal,
-      netAdjustment: derived.netAdjustment,
-    ));
+    emit(
+      state.copyWith(
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
+      ),
+    );
   }
 
   void updatePaymentReceivedAmount(
-      int index, double? receivedAmount, double totalAmount) {
+    int index,
+    double? receivedAmount,
+    double totalAmount,
+  ) {
     if (index >= state.selectedPayments.length) return;
     final updated = List<PaymentMethod>.from(state.selectedPayments);
     final pm = updated[index];
     final isCash = _isCashMethod(pm);
 
     // Efectivo único: amount siempre es el Total venta; "Paga con" es independiente.
-    final double? newAmount =
-        isCash && updated.length == 1 ? totalAmount : pm.amount;
+    final double? newAmount = isCash && updated.length == 1
+        ? totalAmount
+        : pm.amount;
 
     updated[index] = updated[index].copyWith(
       amount: newAmount,
@@ -479,13 +545,15 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       presetCashReceived: false,
       source: 'updatePaymentReceivedAmount',
     );
-    emit(state.copyWith(
-      selectedPayments: derived.payments,
-      receivedAmount: derived.totalReceived,
-      change: derived.change,
-      adjustedTotal: derived.adjustedTotal,
-      netAdjustment: derived.netAdjustment,
-    ));
+    emit(
+      state.copyWith(
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
+      ),
+    );
   }
 
   void updatePaymentDetails(int index, PaymentMethodDetails details) {
@@ -493,9 +561,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final updated = List<PaymentMethod>.from(state.selectedPayments);
     updated[index] = updated[index].copyWith(details: details);
 
-    emit(state.copyWith(
-      selectedPayments: updated,
-    ));
+    emit(state.copyWith(selectedPayments: updated));
   }
 
   bool _isCashMethod(PaymentMethod pm) =>
@@ -503,8 +569,7 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
 
   /// Corre el ciclo por método (1 o N) y agrega totales / vuelto.
   ///
-  /// Siempre rehidrata modo + días desde prefs locales para que el %
-  /// respete los días habilitados configurados.
+  /// Rehidrata el modo de ticket desde config v2; el % y los días salen del catálogo.
   PaymentMethodsCycleBatchResult _derivePaymentTotals(
     List<PaymentMethod> payments,
     double baseTotal, {
@@ -525,21 +590,24 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     PaymentMethod? defaultPaymentMethod,
   }) async {
     if (cartState is! CartLoaded) {
-      emit(state.copyWith(
-        isLoading: false,
-        iibbAmount: 0.0,
-        vatPerceptionAmount: 0.0,
-        internalTaxAmount: 0.0,
-        totalAmount: 0.0,
-        adjustedTotal: 0.0,
-        netAdjustment: 0.0,
-      ));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          iibbAmount: 0.0,
+          vatPerceptionAmount: 0.0,
+          internalTaxAmount: 0.0,
+          totalAmount: 0.0,
+          adjustedTotal: 0.0,
+          netAdjustment: 0.0,
+        ),
+      );
       return;
     }
 
     final cartLoaded = cartState;
-    final selectedClient =
-        clientsState is ClientsLoaded ? clientsState.selectedClient : null;
+    final selectedClient = clientsState is ClientsLoaded
+        ? clientsState.selectedClient
+        : null;
 
     final taxResult = await calculateOrderTaxesUseCase(
       items: cartLoaded.items,
@@ -548,8 +616,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       client: selectedClient,
     );
 
-    List<PaymentMethod> updatedPayments =
-        List<PaymentMethod>.from(state.selectedPayments);
+    List<PaymentMethod> updatedPayments = List<PaymentMethod>.from(
+      state.selectedPayments,
+    );
     if (updatedPayments.isEmpty && defaultPaymentMethod != null) {
       updatedPayments = [
         _hydrateAdjustmentPrefs(
@@ -557,8 +626,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         ),
       ];
     } else if (updatedPayments.length == 1) {
-      updatedPayments[0] =
-          updatedPayments[0].copyWith(amount: taxResult.totalAmount);
+      updatedPayments[0] = updatedPayments[0].copyWith(
+        amount: taxResult.totalAmount,
+      );
     }
 
     final needsCashPreset = updatedPayments.any(
@@ -571,18 +641,20 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       source: 'calculateTaxes',
     );
 
-    emit(state.copyWith(
-      isLoading: false,
-      iibbAmount: taxResult.iibbAmount,
-      vatPerceptionAmount: taxResult.vatPerceptionAmount,
-      internalTaxAmount: taxResult.internalTaxAmount,
-      totalAmount: taxResult.totalAmount,
-      selectedPayments: derived.payments,
-      receivedAmount: derived.totalReceived,
-      change: derived.change,
-      adjustedTotal: derived.adjustedTotal,
-      netAdjustment: derived.netAdjustment,
-    ));
+    emit(
+      state.copyWith(
+        isLoading: false,
+        iibbAmount: taxResult.iibbAmount,
+        vatPerceptionAmount: taxResult.vatPerceptionAmount,
+        internalTaxAmount: taxResult.internalTaxAmount,
+        totalAmount: taxResult.totalAmount,
+        selectedPayments: derived.payments,
+        receivedAmount: derived.totalReceived,
+        change: derived.change,
+        adjustedTotal: derived.adjustedTotal,
+        netAdjustment: derived.netAdjustment,
+      ),
+    );
     _updateActiveBranch();
   }
 
@@ -591,23 +663,27 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final cartState = cartBloc.state;
     final clientsState = clientsBloc.state;
 
-    final items =
-        cartState is CartLoaded ? cartState.items : const <CartItem>[];
-    final logItems =
-        cartState is CartLoaded ? cartState.log : const <CartLogEntry>[];
+    final items = cartState is CartLoaded
+        ? cartState.items
+        : const <CartItem>[];
+    final logItems = cartState is CartLoaded
+        ? cartState.log
+        : const <CartLogEntry>[];
     final total = cartState is CartLoaded ? cartState.total : 0.0;
     final totalIva = cartState is CartLoaded ? cartState.totalIva : 0.0;
     final subtotal = cartState is CartLoaded ? cartState.subtotal : 0.0;
 
-    final selectedClient =
-        clientsState is ClientsLoaded ? clientsState.selectedClient : null;
+    final selectedClient = clientsState is ClientsLoaded
+        ? clientsState.selectedClient
+        : null;
 
     final payments = state.selectedPayments.isNotEmpty
         ? state.selectedPayments
         : (fallbackPaymentMethod != null ? [fallbackPaymentMethod] : null);
 
-    final paymentsWithModes =
-        payments == null ? null : _hydratePayments(payments);
+    final paymentsWithModes = payments == null
+        ? null
+        : _hydratePayments(payments);
 
     final derived = _derivePaymentTotals(
       paymentsWithModes ?? const <PaymentMethod>[],
@@ -616,8 +692,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     );
     final adjustedPayments = paymentsWithModes == null
         ? null
-        : const ApplyPaymentMethodDiscountUseCase()
-            .toAdjustedPaymentMethods(derived.adjustment);
+        : const ApplyPaymentMethodDiscountUseCase().toAdjustedPaymentMethods(
+            derived.adjustment,
+          );
 
     final event = ProcessSale(
       items: items,
@@ -638,8 +715,8 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       paymentAdjustmentNet: derived.netAdjustment,
       paymentAdjustmentDisplayMode:
           PaymentAdjustmentDisplayModeX.resolveFromPayments(
-        paymentsWithModes ?? const <PaymentMethod>[],
-      ),
+            paymentsWithModes ?? const <PaymentMethod>[],
+          ),
     );
     ConfirmSaleFlowLog.step(
       'map_process_sale_event_done',
@@ -660,17 +737,17 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
     final branch = _allBranches.firstWhere(
       (b) => b.id == branchId,
       orElse: () => const Branch(
-          id: -1,
-          name: '',
-          afipAvailable: false,
-          applyPerIibb: false,
-          applyPerVat: false),
+        id: -1,
+        name: '',
+        afipAvailable: false,
+        applyPerIibb: false,
+        applyPerVat: false,
+      ),
     );
     if (branch.id != -1) {
-      emit(state.copyWith(
-        activeBranchId: branchId,
-        activeBranchName: branch.name,
-      ));
+      emit(
+        state.copyWith(activeBranchId: branchId, activeBranchName: branch.name),
+      );
     }
   }
 
@@ -692,22 +769,25 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       final activeBranch = _allBranches.firstWhere(
         (b) => b.id == activeBranchId,
         orElse: () => const Branch(
-            id: -1,
-            name: '',
-            afipAvailable: false,
-            applyPerIibb: false,
-            applyPerVat: false),
+          id: -1,
+          name: '',
+          afipAvailable: false,
+          applyPerIibb: false,
+          applyPerVat: false,
+        ),
       );
       if (activeBranch.id != -1) {
         activeBranchName = activeBranch.name;
       }
     }
 
-    emit(state.copyWith(
-      activeBranchId: activeBranchId,
-      activeBranchName: activeBranchName,
-      allowedBranches: allowedBranches,
-    ));
+    emit(
+      state.copyWith(
+        activeBranchId: activeBranchId,
+        activeBranchName: activeBranchName,
+        allowedBranches: allowedBranches,
+      ),
+    );
   }
 
   void _updateActiveBranch() {
@@ -720,11 +800,12 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
       final forcedBranch = _allBranches.firstWhere(
         (b) => b.id == forcedBranchId,
         orElse: () => const Branch(
-            id: -1,
-            name: '',
-            afipAvailable: false,
-            applyPerIibb: false,
-            applyPerVat: false),
+          id: -1,
+          name: '',
+          afipAvailable: false,
+          applyPerIibb: false,
+          applyPerVat: false,
+        ),
       );
 
       if (forcedBranch.id != -1) {
@@ -761,7 +842,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         final pmConfig = _paymentMethodsConfig?.paymentMethodsConfig.firstWhere(
           (c) => c.paymentMethodId == payment.id,
           orElse: () => const PaymentMethodConfig(
-              paymentMethodId: -1, branchesSelected: []),
+            paymentMethodId: -1,
+            branchesSelected: [],
+          ),
         );
         if (pmConfig != null &&
             pmConfig.paymentMethodId != -1 &&
@@ -780,7 +863,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         final pmConfig = _paymentMethodsConfig?.paymentMethodsConfig.firstWhere(
           (c) => c.paymentMethodId == payment.id,
           orElse: () => const PaymentMethodConfig(
-              paymentMethodId: -1, branchesSelected: []),
+            paymentMethodId: -1,
+            branchesSelected: [],
+          ),
         );
 
         final pmPriority = pmConfig?.minBranchPriority ?? 0;
@@ -833,8 +918,9 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
 
       // 3. Mapear los IDs comunes a objetos de tipo Branch
       if (commonBranchIds != null && commonBranchIds.isNotEmpty) {
-        allowedBranches =
-            _allBranches.where((b) => commonBranchIds!.contains(b.id)).toList();
+        allowedBranches = _allBranches
+            .where((b) => commonBranchIds!.contains(b.id))
+            .toList();
       }
 
       // 4. Determinar la sucursal activa
@@ -843,11 +929,12 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         final defaultBranch = _allBranches.firstWhere(
           (b) => b.id == _pdvConfig?.branchId,
           orElse: () => const Branch(
-              id: -1,
-              name: '',
-              afipAvailable: false,
-              applyPerIibb: false,
-              applyPerVat: false),
+            id: -1,
+            name: '',
+            afipAvailable: false,
+            applyPerIibb: false,
+            applyPerVat: false,
+          ),
         );
         if (defaultBranch.id != -1) {
           allowedBranches = [defaultBranch];
@@ -855,12 +942,14 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
         activeBranchId = _pdvConfig?.branchId;
       } else {
         // Si la sucursal seleccionada anteriormente sigue siendo válida dentro del nuevo conjunto, la conservamos
-        final currentActiveInAllowed =
-            allowedBranches.any((b) => b.id == state.activeBranchId);
+        final currentActiveInAllowed = allowedBranches.any(
+          (b) => b.id == state.activeBranchId,
+        );
         if (!currentActiveInAllowed) {
           // De lo contrario, seleccionamos por defecto la de la configuración del PDV si está entre las permitidas
-          final hasPdvBranch =
-              allowedBranches.any((b) => b.id == _pdvConfig?.branchId);
+          final hasPdvBranch = allowedBranches.any(
+            (b) => b.id == _pdvConfig?.branchId,
+          );
           if (hasPdvBranch) {
             activeBranchId = _pdvConfig?.branchId;
           } else {
@@ -888,10 +977,12 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
 
   ConfirmReturn buildConfirmReturnEvent() {
     final cartState = cartBloc.state;
-    final items =
-        cartState is CartLoaded ? cartState.items : const <CartItem>[];
-    final logItems =
-        cartState is CartLoaded ? cartState.log : const <CartLogEntry>[];
+    final items = cartState is CartLoaded
+        ? cartState.items
+        : const <CartItem>[];
+    final logItems = cartState is CartLoaded
+        ? cartState.log
+        : const <CartLogEntry>[];
 
     return ConfirmReturn(
       reasonId: state.selectedReturnReasonId ?? -1,
@@ -903,15 +994,17 @@ class CheckoutConfirmationCubit extends Cubit<CheckoutConfirmationState> {
 
   ConfirmStockDispose buildConfirmStockDisposeEvent() {
     final cartState = cartBloc.state;
-    final items =
-        cartState is CartLoaded ? cartState.items : const <CartItem>[];
-    final logItems =
-        cartState is CartLoaded ? cartState.log : const <CartLogEntry>[];
+    final items = cartState is CartLoaded
+        ? cartState.items
+        : const <CartItem>[];
+    final logItems = cartState is CartLoaded
+        ? cartState.log
+        : const <CartLogEntry>[];
     final reasonId = state.selectedDisposeReasonId ?? -1;
-    final matched =
-        state.disposeReasons.where((r) => r.id == reasonId).toList();
-    final reasonDescription =
-        matched.isEmpty ? '' : matched.first.description;
+    final matched = state.disposeReasons
+        .where((r) => r.id == reasonId)
+        .toList();
+    final reasonDescription = matched.isEmpty ? '' : matched.first.description;
 
     return ConfirmStockDispose(
       reasonId: reasonId,

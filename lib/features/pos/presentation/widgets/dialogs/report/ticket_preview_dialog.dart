@@ -33,10 +33,7 @@ import 'package:punto_venta_app/injection_container.dart' as di;
 class TicketPreviewDialog extends StatelessWidget {
   final CompletedOrder ticket;
 
-  const TicketPreviewDialog({
-    super.key,
-    required this.ticket,
-  });
+  const TicketPreviewDialog({super.key, required this.ticket});
 
   @override
   Widget build(BuildContext context) {
@@ -92,10 +89,12 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
       final match = matches.first;
 
       final reasons = await di.sl<FetchReturnReasonsUsecase>()();
-      final reasonMatches =
-          reasons.where((r) => r.id == match.reasonId).toList();
-      final reasonDescription =
-          reasonMatches.isNotEmpty ? reasonMatches.first.description : null;
+      final reasonMatches = reasons
+          .where((r) => r.id == match.reasonId)
+          .toList();
+      final reasonDescription = reasonMatches.isNotEmpty
+          ? reasonMatches.first.description
+          : null;
 
       if (mounted) {
         setState(() {
@@ -192,8 +191,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
       caeQrCode: ticketToUse.caeQrCode,
       baseTotal: ticketToUse.baseTotal,
       paymentAdjustmentNet: ticketToUse.paymentAdjustmentNet,
-      paymentAdjustmentDisplayMode:
-          ticketToUse.paymentAdjustmentDisplayMode,
+      paymentAdjustmentDisplayMode: ticketToUse.paymentAdjustmentDisplayMode,
     );
 
     if (mounted) {
@@ -211,9 +209,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
         child: SizedBox(
           width: AppDimensions.dialogWidth(context, 450),
           height: 200,
-          child: const Center(
-            child: CircularProgressIndicator(),
-          ),
+          child: const Center(child: CircularProgressIndicator()),
         ),
       );
     }
@@ -310,8 +306,8 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
           side: _isCreditNote
               ? const BorderSide(color: Colors.red, width: 2)
               : _isAnnulledFactura
-                  ? BorderSide(color: Colors.grey.shade500, width: 2)
-                  : BorderSide.none,
+              ? BorderSide(color: Colors.grey.shade500, width: 2)
+              : BorderSide.none,
         ),
         child: Container(
           width: AppDimensions.dialogWidth(context, 450),
@@ -324,8 +320,8 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                   color: _isCreditNote
                       ? Colors.red.shade50
                       : _isAnnulledFactura
-                          ? Colors.grey.shade100
-                          : null,
+                      ? Colors.grey.shade100
+                      : null,
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(AppDimensions.borderRadiusL),
                     topRight: Radius.circular(AppDimensions.borderRadiusL),
@@ -338,8 +334,8 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                       color: _isCreditNote
                           ? Colors.red.shade700
                           : _isAnnulledFactura
-                              ? Colors.grey.shade600
-                              : AppColors.primary,
+                          ? Colors.grey.shade600
+                          : AppColors.primary,
                     ),
                     const SizedBox(width: AppDimensions.paddingS),
                     if (_isCreditNote)
@@ -388,11 +384,11 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                       child: Text(
                         '${widget.ticket.description}',
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: _isCreditNote || _isAnnulledFactura
-                                  ? Colors.grey.shade900
-                                  : null,
-                            ),
+                          fontWeight: FontWeight.bold,
+                          color: _isCreditNote || _isAnnulledFactura
+                              ? Colors.grey.shade900
+                              : null,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -423,13 +419,15 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                     final isBusy = isPrinting || _isGeneratingCreditNote;
                     final isCreditNote = _isCreditNote;
                     final canAnnul = !isCreditNote && !widget.ticket.isAnnulled;
-                    final compact = LayoutSpec.of(context).isCompact ||
+                    final compact =
+                        LayoutSpec.of(context).isCompact ||
                         MediaQuery.sizeOf(context).width <
                             LayoutSpec.compactBreakpoint;
 
                     final closeButton = TextButton(
-                      onPressed:
-                          isBusy ? null : () => Navigator.of(context).pop(),
+                      onPressed: isBusy
+                          ? null
+                          : () => Navigator.of(context).pop(),
                       child: const Text('Cerrar'),
                     );
 
@@ -443,14 +441,12 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                               height: 16,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
                               ),
                             )
-                          : const Icon(
-                              Icons.receipt,
-                              color: Colors.white,
-                            ),
+                          : const Icon(Icons.receipt, color: Colors.white),
                       label: Text(
                         _isGeneratingCreditNote
                             ? 'Anulando...'
@@ -471,14 +467,12 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                               height: 16,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                valueColor:
-                                    AlwaysStoppedAnimation<Color>(Colors.white),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
                               ),
                             )
-                          : const Icon(
-                              Icons.print,
-                              color: Colors.white,
-                            ),
+                          : const Icon(Icons.print, color: Colors.white),
                       label: Text(
                         isPrinting ? 'Imprimiendo...' : 'Imprimir',
                         maxLines: 1,
@@ -580,9 +574,9 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
     );
 
     // Disparar evento de impresión
-    context.read<PrinterBloc>().add(PrintTicket(
-          printJob: printJobWithCopyFlag,
-        ));
+    context.read<PrinterBloc>().add(
+      PrintTicket(printJob: printJobWithCopyFlag),
+    );
   }
 
   Future<void> _handleMpRefundFailed(
@@ -600,28 +594,28 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
 
     if (action == MpRefundFailureAction.retry) {
       context.read<ReportsBloc>().add(
-            GenerateCreditNote(
-              state.ticketId,
-              state.reasonId,
-              refundToMercadoPagoAccount: !state.refundToPvsAccount,
-              refundToPvsAccount: state.refundToPvsAccount,
-              mpOrderId: state.mpOrderId,
-              pvsPaymentMethodId: state.pvsPaymentMethodId,
-              enterpriseId: state.enterpriseId,
-              mpRefundAttempt: state.attempt + 1,
-            ),
-          );
+        GenerateCreditNote(
+          state.ticketId,
+          state.reasonId,
+          refundToMercadoPagoAccount: !state.refundToPvsAccount,
+          refundToPvsAccount: state.refundToPvsAccount,
+          mpOrderId: state.mpOrderId,
+          pvsPaymentMethodId: state.pvsPaymentMethodId,
+          enterpriseId: state.enterpriseId,
+          mpRefundAttempt: state.attempt + 1,
+        ),
+      );
       return;
     }
 
     context.read<ReportsBloc>().add(
-          GenerateCreditNote(
-            state.ticketId,
-            state.reasonId,
-            refundInCash: true,
-            mpOrderId: state.mpOrderId,
-          ),
-        );
+      GenerateCreditNote(
+        state.ticketId,
+        state.reasonId,
+        refundInCash: true,
+        mpOrderId: state.mpOrderId,
+      ),
+    );
   }
 
   Future<void> _handleConvertToCreditNote(BuildContext context) async {
@@ -661,12 +655,14 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
       String? mpOrderId;
       int? pvsPaymentMethodId;
       int? enterpriseId;
-      final payments = widget.ticket.paymentMethods ??
+      final payments =
+          widget.ticket.paymentMethods ??
           (widget.ticket.paymentMethod != null
               ? [widget.ticket.paymentMethod!]
               : <PaymentMethod>[]);
       if (ticketHasMercadoPagoQr(payments)) {
-        mpOrderId = extractMpOrderIdFromTicketPayments(payments) ??
+        mpOrderId =
+            extractMpOrderIdFromTicketPayments(payments) ??
             extractMpOrderId(widget.ticket.paymentMethod);
         final mode = await showMpRefundModeDialog(context);
         if (mode == null || !context.mounted) return;
@@ -684,13 +680,15 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
           return;
         }
       } else if (ticketHasPvsQr(payments)) {
-        final pvsPm = findPvsPaymentMethod(payments) ??
-            widget.ticket.paymentMethod;
-        mpOrderId = extractPvsOrderIdFromTicketPayments(payments) ??
+        final pvsPm =
+            findPvsPaymentMethod(payments) ?? widget.ticket.paymentMethod;
+        mpOrderId =
+            extractPvsOrderIdFromTicketPayments(payments) ??
             extractQrOrderId(pvsPm);
         pvsPaymentMethodId = pvsPm?.id;
-        final enterprise =
-            await di.sl<AuthLocalDataSource>().getCachedEnterprise();
+        final enterprise = await di
+            .sl<AuthLocalDataSource>()
+            .getCachedEnterprise();
         enterpriseId = enterprise?.id;
         if (!context.mounted) return;
         final mode = await showMpRefundModeDialog(
@@ -703,9 +701,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
         if (refundToPvsAccount && (mpOrderId == null || mpOrderId.isEmpty)) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text(
-                'No se encontró order_id de PVS en el ticket',
-              ),
+              content: Text('No se encontró order_id de PVS en el ticket'),
               backgroundColor: Colors.red,
             ),
           );
@@ -715,17 +711,17 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
 
       setState(() => _isGeneratingCreditNote = true);
       context.read<ReportsBloc>().add(
-            GenerateCreditNote(
-              widget.ticket.id,
-              selectedReasonId,
-              refundToMercadoPagoAccount: refundToAccount,
-              refundToPvsAccount: refundToPvsAccount,
-              refundInCash: refundInCash,
-              mpOrderId: mpOrderId,
-              pvsPaymentMethodId: pvsPaymentMethodId,
-              enterpriseId: enterpriseId,
-            ),
-          );
+        GenerateCreditNote(
+          widget.ticket.id,
+          selectedReasonId,
+          refundToMercadoPagoAccount: refundToAccount,
+          refundToPvsAccount: refundToPvsAccount,
+          refundInCash: refundInCash,
+          mpOrderId: mpOrderId,
+          pvsPaymentMethodId: pvsPaymentMethodId,
+          enterpriseId: enterpriseId,
+        ),
+      );
     } catch (e) {
       if (!context.mounted) return;
       if (Navigator.of(context).canPop()) {
@@ -771,18 +767,22 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                     const SizedBox(height: 4),
                     if (_printJob!.fiscalIssuerData!.cuit != null)
                       Text(
-                          'C.U.I.T. Nro.: ${_printJob!.fiscalIssuerData!.cuit}'),
+                        'C.U.I.T. Nro.: ${_printJob!.fiscalIssuerData!.cuit}',
+                      ),
                     if (_printJob!.fiscalIssuerData!.iibbCuit != null)
                       Text(
-                          'Ing. Brutos: ${_printJob!.fiscalIssuerData!.iibbCuit}'),
+                        'Ing. Brutos: ${_printJob!.fiscalIssuerData!.iibbCuit}',
+                      ),
                     if (_printJob!.fiscalIssuerData!.address != null)
                       Text(
-                          'Domicilio: ${_printJob!.fiscalIssuerData!.address}'),
+                        'Domicilio: ${_printJob!.fiscalIssuerData!.address}',
+                      ),
                     if (_printJob!.fiscalIssuerData!.postalCode != null)
                       Text(_printJob!.fiscalIssuerData!.postalCode!),
                     if (_printJob!.fiscalIssuerData!.activityStartDate != null)
                       Text(
-                          'Inicio de Actividades: ${_printJob!.fiscalIssuerData!.activityStartDate}'),
+                        'Inicio de Actividades: ${_printJob!.fiscalIssuerData!.activityStartDate}',
+                      ),
                     if (_printJob!.fiscalIssuerData!.vatCondition != null)
                       Text(_printJob!.fiscalIssuerData!.vatCondition!),
                     const SizedBox(height: 8),
@@ -806,9 +806,9 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                       _isCreditNote
                           ? 'NOTA DE CREDITO'
                           : (_printJob!.templateType ==
-                                  TicketTemplateType.whiteMarket)
-                              ? ''
-                              : 'comprobante no valido como factura',
+                                TicketTemplateType.whiteMarket)
+                          ? ''
+                          : 'comprobante no valido como factura',
                       style: _isCreditNote
                           ? const TextStyle(fontWeight: FontWeight.bold)
                           : null,
@@ -866,9 +866,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
 
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 12),
-              child: Divider(
-                color: Colors.black,
-              ),
+              child: Divider(color: Colors.black),
             ),
 
             // Items
@@ -876,9 +874,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
 
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Divider(
-                color: Colors.black,
-              ),
+              child: Divider(color: Colors.black),
             ),
 
             // Totales - Subtotal
@@ -886,12 +882,14 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('Subtotal:'),
-                Text(((_recalculatedTicket ?? widget.ticket).total -
-                        _printJob!.totalTax -
-                        _printJob!.iibbTax -
-                        _printJob!.vatPerception -
-                        _printJob!.internalTax)
-                    .formatToCurrency()),
+                Text(
+                  ((_recalculatedTicket ?? widget.ticket).total -
+                          _printJob!.totalTax -
+                          _printJob!.iibbTax -
+                          _printJob!.vatPerception -
+                          _printJob!.internalTax)
+                      .formatToCurrency(),
+                ),
               ],
             ),
 
@@ -911,10 +909,12 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(_printJob!.iibbTaxPercentage != null &&
-                          _printJob!.iibbTaxPercentage! > 0
-                      ? 'Percep. IIBB (${_printJob!.iibbTaxPercentage!.toStringAsFixed(1)}%):'
-                      : 'Percep. IIBB:'),
+                  Text(
+                    _printJob!.iibbTaxPercentage != null &&
+                            _printJob!.iibbTaxPercentage! > 0
+                        ? 'Percep. IIBB (${_printJob!.iibbTaxPercentage!.toStringAsFixed(1)}%):'
+                        : 'Percep. IIBB:',
+                  ),
                   Text(_printJob!.iibbTax.formatToCurrency()),
                 ],
               ),
@@ -936,10 +936,12 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(_printJob!.internalTaxRate != null &&
-                          _printJob!.internalTaxRate! > 0
-                      ? 'Imp. Interno (${_printJob!.internalTaxRate!.toStringAsFixed(1)}%):'
-                      : 'Imp. Interno:'),
+                  Text(
+                    _printJob!.internalTaxRate != null &&
+                            _printJob!.internalTaxRate! > 0
+                        ? 'Imp. Interno (${_printJob!.internalTaxRate!.toStringAsFixed(1)}%):'
+                        : 'Imp. Interno:',
+                  ),
                   Text(_printJob!.internalTax.formatToCurrency()),
                 ],
               ),
@@ -947,10 +949,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
 
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Divider(
-                color: Colors.black,
-                thickness: 2,
-              ),
+              child: Divider(color: Colors.black, thickness: 2),
             ),
             if (widget.ticket.receivedAmount != null) ...[
               Row(
@@ -964,9 +963,11 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text('Cambio:'),
-                  Text(widget.ticket.change != null
-                      ? widget.ticket.change!.formatToCurrency()
-                      : '-'),
+                  Text(
+                    widget.ticket.change != null
+                        ? widget.ticket.change!.formatToCurrency()
+                        : '-',
+                  ),
                 ],
               ),
             ],
@@ -981,17 +982,16 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                 Text(
                   widget.ticket.total.formatToCurrency(),
                   style: const TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.bold),
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
 
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Divider(
-                color: Colors.black,
-                thickness: 2,
-              ),
+              child: Divider(color: Colors.black, thickness: 2),
             ),
 
             const SizedBox(height: 8),
@@ -1004,24 +1004,41 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                   'Métodos de pago:',
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
-                ...widget.ticket.paymentMethods!.map((pm) => Padding(
-                      padding: const EdgeInsets.only(left: 8.0),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text('  - ${pm.description}:'),
-                          Text(pm.amount != null
-                              ? pm.amount!.formatToCurrency()
-                              : '-'),
-                        ],
-                      ),
-                    )),
+                ...widget.ticket.paymentMethods!.map(
+                  (pm) => Padding(
+                    padding: const EdgeInsets.only(left: 8.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text('  - ${pm.description}:'),
+                            Text(
+                              pm.amount != null
+                                  ? pm.amount!.formatToCurrency()
+                                  : '-',
+                            ),
+                          ],
+                        ),
+                        if (pm.cardSelectionLabel != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 16.0),
+                            child: Text(pm.cardSelectionLabel!),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
               ] else ...[
                 Text('Método de pago: $_paymentMethodName'),
+                if (widget.ticket.paymentMethod?.cardSelectionLabel != null)
+                  Text(widget.ticket.paymentMethod!.cardSelectionLabel!),
               ],
             ],
             Text(
-                'Total de artículos: ${widget.ticket.items.fold(0, (previousValue, element) => previousValue + element.quantity)}'),
+              'Total de artículos: ${widget.ticket.items.fold(0, (previousValue, element) => previousValue + element.quantity)}',
+            ),
 
             if (widget.ticket.templateType ==
                 TicketTemplateType.whiteMarket) ...[
@@ -1060,13 +1077,15 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
     final entries = ticket.logs.isNotEmpty
         ? ticket.logs
         : ticket.items
-            .map((item) => CartLogEntry(
+              .map(
+                (item) => CartLogEntry(
                   id: '',
                   type: CartActionType.add,
                   item: item,
                   timestamp: ticket.completedAt,
-                ))
-            .toList();
+                ),
+              )
+              .toList();
 
     return entries.map((entry) {
       final item = entry.item;
@@ -1107,10 +1126,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                 ),
                 Text(
                   '$sign ${lineTotal.formatToCurrency()}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    color: color,
-                  ),
+                  style: TextStyle(fontWeight: FontWeight.w500, color: color),
                 ),
               ],
             ),

@@ -80,10 +80,14 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
 
   @override
   Future<List<CompletedOrder>> getOrdersByDateRange(
-      DateTime startDate, DateTime endDate) async {
+    DateTime startDate,
+    DateTime endDate,
+  ) async {
     try {
-      final orderModels =
-          await localDataSource.getOrdersByDateRange(startDate, endDate);
+      final orderModels = await localDataSource.getOrdersByDateRange(
+        startDate,
+        endDate,
+      );
       final orders = orderModels.map((model) => model.toEntity()).toList();
       orders.sort((a, b) => b.completedAt.compareTo(a.completedAt));
       return orders;
@@ -122,19 +126,28 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
 
   // Remote methods  // TODO: cambiar el payload (al modelo de TicketResponseModel)
   @override
-  Future<List<CompletedOrder>> getCompletedOrdersFromRemote(
-      {int skip = 0, int limit = 10, String? typeCode}) async {
+  Future<List<CompletedOrder>> getCompletedOrdersFromRemote({
+    int skip = 0,
+    int limit = 10,
+    String? typeCode,
+  }) async {
     if (remoteDataSource == null) {
       throw Exception('Remote data source not available');
     }
 
     try {
-      final invoicePayloads = await remoteDataSource!
-          .getAllTickets(skip: skip, limit: limit, typeCode: typeCode);
+      final invoicePayloads = await remoteDataSource!.getAllTickets(
+        skip: skip,
+        limit: limit,
+        typeCode: typeCode,
+      );
 
       await _ensureMappingCatalogs();
-      final orders = await Future.wait(invoicePayloads
-          .map((payload) => _convertInvoicePayloadToCompletedOrder(payload)));
+      final orders = await Future.wait(
+        invoicePayloads.map(
+          (payload) => _convertInvoicePayloadToCompletedOrder(payload),
+        ),
+      );
 
       return orders;
     } catch (e) {
@@ -144,30 +157,36 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
 
   @override
   Future<List<CompletedOrder>> getOrdersByDateRangeFromRemote(
-      DateTime startDate,
-      {DateTime? endDate,
-      int skip = 0,
-      int limit = 10,
-      String? typeCode}) async {
+    DateTime startDate, {
+    DateTime? endDate,
+    int skip = 0,
+    int limit = 10,
+    String? typeCode,
+  }) async {
     if (remoteDataSource == null) {
       throw Exception('Remote data source not available');
     }
 
     try {
       final invoicePayloads = await remoteDataSource!.getTicketsByDateRange(
-          startDate,
-          endDate: endDate,
-          skip: skip,
-          limit: limit,
-          typeCode: typeCode);
+        startDate,
+        endDate: endDate,
+        skip: skip,
+        limit: limit,
+        typeCode: typeCode,
+      );
       await _ensureMappingCatalogs();
-      final orders = await Future.wait(invoicePayloads
-          .map((payload) => _convertInvoicePayloadToCompletedOrder(payload)));
+      final orders = await Future.wait(
+        invoicePayloads.map(
+          (payload) => _convertInvoicePayloadToCompletedOrder(payload),
+        ),
+      );
 
       return orders;
     } catch (e) {
       throw Exception(
-          'Error al obtener órdenes por rango de fechas desde el servidor: $e');
+        'Error al obtener órdenes por rango de fechas desde el servidor: $e',
+      );
     }
   }
 
@@ -198,17 +217,19 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
           taxes = await taxRepository.getTaxes();
         } catch (e) {
           print(
-              'Error fetching taxes for completed orders mapping catalogs: $e');
+            'Error fetching taxes for completed orders mapping catalogs: $e',
+          );
         }
       }
       _mappingTaxes = taxes;
 
       try {
-        _mappingPaymentMethods =
-            await paymentMethodRepository.fetchPaymentMethods();
+        _mappingPaymentMethods = await paymentMethodRepository
+            .fetchPaymentMethods();
       } catch (e) {
         print(
-            'Error fetching payment methods for completed orders mapping catalogs: $e');
+          'Error fetching payment methods for completed orders mapping catalogs: $e',
+        );
         _mappingPaymentMethods = [];
       }
     }();
@@ -225,7 +246,8 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
 
   // Helper method to convert InvoicePayload to CompletedOrder
   Future<CompletedOrder> _convertInvoicePayloadToCompletedOrder(
-      InvoicePayload ticket) async {
+    InvoicePayload ticket,
+  ) async {
     await _ensureMappingCatalogs();
     final taxesFromBackend = _mappingTaxes ?? [];
     final allPaymentMethods = _mappingPaymentMethods ?? [];
@@ -250,8 +272,8 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
         if (client != null && client.vatCategoryId != null) {
           try {
             final clientVatCategoryId = client.vatCategoryId!;
-            final vatCategories =
-                await vatCategoryLocalDataSource.getCachedVatCategories();
+            final vatCategories = await vatCategoryLocalDataSource
+                .getCachedVatCategories();
             final vatCategory = vatCategories?.firstWhere(
               (cat) => cat.id == clientVatCategoryId,
               orElse: () => const VatCategoryModel(id: 0),
@@ -413,9 +435,8 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     // TEMP MOCK — enriquecer order_id desde cache local solo en homo.
     // En prod el back trae details.order_id en GET tickets/.
     final ticketId = ticket.ticketId;
-    final cachedQrOrderIds = kPvsQrMockEnabled &&
-            ticketId != null &&
-            ticketId.isNotEmpty
+    final cachedQrOrderIds =
+        kPvsQrMockEnabled && ticketId != null && ticketId.isNotEmpty
         ? await qrOrderIdLocalDataSource.getForTicket(ticketId)
         : const <int, String>{};
 
@@ -427,7 +448,8 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
           break;
         }
       }
-      final base = matched ??
+      final base =
+          matched ??
           PaymentMethod(
             id: reqPm.id ?? 0,
             description: 'Método ${reqPm.id}',
@@ -441,13 +463,20 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
           : null;
       final resolvedOrderId =
           (remoteOrderId != null && remoteOrderId.isNotEmpty)
-              ? remoteOrderId
-              : cachedOrderId;
+          ? remoteOrderId
+          : cachedOrderId;
 
-      final hasDetails = reqPm.details != null ||
+      final hasDetails =
+          reqPm.details != null ||
           (resolvedOrderId != null && resolvedOrderId.isNotEmpty);
 
-      return base.copyWith(
+      final withCard = restorePaymentMethodCardSelection(
+        base,
+        cardType: reqPm.cardType,
+        installments: reqPm.installments,
+      );
+
+      return withCard.copyWith(
         amount: reqPm.amount,
         discount: reqPm.discount,
         adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
@@ -466,11 +495,13 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
       );
     }).toList();
 
-    PaymentMethod? paymentMethod =
-        paymentMethods.isNotEmpty ? paymentMethods.first : null;
+    PaymentMethod? paymentMethod = paymentMethods.isNotEmpty
+        ? paymentMethods.first
+        : null;
 
     // Generate order number from ticketId or timestamp
-    final orderNumber = ticket.ticketId ??
+    final orderNumber =
+        ticket.ticketId ??
         'ORD-${DateTime.parse(ticket.timestamp).millisecondsSinceEpoch}';
 
     // Restaura ajuste de medios para reimprimir igual que el ticket original.
@@ -495,7 +526,8 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
         PaymentAdjustmentDisplayModeX.fromStorage(modeRaw);
 
     return CompletedOrder(
-      id: ticket.ticketId ??
+      id:
+          ticket.ticketId ??
           DateTime.parse(ticket.timestamp).millisecondsSinceEpoch.toString(),
       orderNumber: orderNumber,
       items: items,
@@ -558,15 +590,17 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     final productName = itemJson['productName'] as String? ?? '';
     final quantity = (itemJson['quantity'] as num?)?.toInt() ?? 0;
     // Para reimpresión: precio base (original); unitPrice del payload ya viene prorrateado.
-    final originalUnitPrice =
-        (itemJson['originalUnitPrice'] as num?)?.toDouble();
+    final originalUnitPrice = (itemJson['originalUnitPrice'] as num?)
+        ?.toDouble();
     final unitPriceNet = (itemJson['unitPrice'] as num?)?.toDouble() ?? 0.0;
     final priceForPrint = originalUnitPrice ?? unitPriceNet;
     final isWeighted = itemJson['is_weighted'] == 'S';
-    final weightKg =
-        isWeighted ? (itemJson['weight'] as num?)?.toDouble() : null;
-    final netWeight =
-        isWeighted ? (itemJson['net_weight'] as num?)?.toDouble() : null;
+    final weightKg = isWeighted
+        ? (itemJson['weight'] as num?)?.toDouble()
+        : null;
+    final netWeight = isWeighted
+        ? (itemJson['net_weight'] as num?)?.toDouble()
+        : null;
 
     double taxPercentage = 0.0;
     if (itemJson['taxes'] != null && (itemJson['taxes'] as List).isNotEmpty) {

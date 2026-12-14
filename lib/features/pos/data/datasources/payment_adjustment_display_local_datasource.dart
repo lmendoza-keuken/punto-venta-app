@@ -5,7 +5,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 /// Preferencias locales de desc./recargo **por** medio de pago
-/// (modo de ticket + días habilitados).
+/// (modo de ticket). Los días del cobro vienen de `GET payment_methods/`.
 abstract class PaymentAdjustmentDisplayLocalDataSource {
   Future<Map<int, PaymentMethodAdjustmentLocalPrefs>> getPrefs();
   Future<Map<int, PaymentAdjustmentDisplayMode>> getModes();
@@ -13,7 +13,7 @@ abstract class PaymentAdjustmentDisplayLocalDataSource {
   PaymentAdjustmentDisplayMode modeForSync(int paymentMethodId);
   PaymentMethodAdjustmentLocalPrefs prefsForSync(int paymentMethodId);
 
-  /// Adjunta modo + días locales al [PaymentMethod] (sync).
+  /// Adjunta modo de ticket del medio o local. Conserva `%` y días del catálogo.
   PaymentMethod hydrate(PaymentMethod paymentMethod);
 
   Future<void> savePrefs(Map<int, PaymentMethodAdjustmentLocalPrefs> prefs);
@@ -54,9 +54,7 @@ class PaymentAdjustmentDisplayLocalDataSourceImpl
   @override
   Future<Map<int, PaymentAdjustmentDisplayMode>> getModes() async {
     final prefs = await getPrefs();
-    return {
-      for (final e in prefs.entries) e.key: e.value.displayMode,
-    };
+    return {for (final e in prefs.entries) e.key: e.value.displayMode};
   }
 
   @override
@@ -77,7 +75,20 @@ class PaymentAdjustmentDisplayLocalDataSourceImpl
 
   @override
   PaymentMethod hydrate(PaymentMethod paymentMethod) {
-    return prefsForSync(paymentMethod.id).applyTo(paymentMethod);
+    final all = _decodePrefs(sharedPreferences.getString(_key));
+    final local = all[paymentMethod.id];
+    return paymentMethod.copyWith(
+      adjustmentDisplayMode:
+          paymentMethod.adjustmentDisplayMode ??
+          local?.displayMode ??
+          kDefaultPaymentAdjustmentDisplayMode,
+      // Catálogo si vino; si no, prefs / todos.
+      discountEnabledWeekdays:
+          paymentMethod.discountEnabledWeekdays ??
+          (local != null
+              ? List<int>.from(local.enabledWeekdays)
+              : kAllWeekdays),
+    );
   }
 
   @override
@@ -98,8 +109,7 @@ class PaymentAdjustmentDisplayLocalDataSourceImpl
       for (final e in modes.entries)
         e.key: PaymentMethodAdjustmentLocalPrefs(
           displayMode: e.value,
-          enabledWeekdays:
-              current[e.key]?.enabledWeekdays ?? kAllWeekdays,
+          enabledWeekdays: current[e.key]?.enabledWeekdays ?? kAllWeekdays,
         ),
     };
     await savePrefs(merged);

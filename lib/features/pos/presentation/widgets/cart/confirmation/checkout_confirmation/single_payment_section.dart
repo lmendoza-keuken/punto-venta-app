@@ -70,7 +70,7 @@ class SinglePaymentSection extends StatelessWidget {
                       if (selectedPayment != null) ...[
                         const SizedBox(height: 4),
                         Text(
-                          selectedPayment!.shortDescription,
+                          selectedPayment!.selectionLabel,
                           style: const TextStyle(
                             color: Colors.grey,
                             fontSize: 13,

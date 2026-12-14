@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_card_type_admin.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/pdv_config.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_method_weekday_rules.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/cart/confirmation/confirmation_helpers.dart';
-import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/primary_filter_chip.dart';
-import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/settings_expandable_section.dart';
-import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/weekday_selector.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_adjustment_percent_field.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_branches_section.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_card_types_admin_section.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_local_config_section.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_ticket_section.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_weekdays_section.dart';
 
-class PaymentMethodSettingsCard extends StatelessWidget {
+class PaymentMethodSettingsCard extends StatefulWidget {
   const PaymentMethodSettingsCard({
     super.key,
     required this.paymentMethod,
@@ -19,6 +24,11 @@ class PaymentMethodSettingsCard extends StatelessWidget {
     required this.onBranchesChanged,
     required this.onWeekdaysChanged,
     required this.onDisplayModeChanged,
+    required this.discountController,
+    required this.adjustmentKind,
+    required this.onAdjustmentKindChanged,
+    required this.cardTypes,
+    required this.onCardTypesChanged,
     this.enabled = true,
     this.initiallyExpanded = false,
   });
@@ -31,163 +41,156 @@ class PaymentMethodSettingsCard extends StatelessWidget {
   final ValueChanged<List<int>> onBranchesChanged;
   final ValueChanged<List<int>> onWeekdaysChanged;
   final ValueChanged<PaymentAdjustmentDisplayMode> onDisplayModeChanged;
+  final TextEditingController discountController;
+  final PaymentAdjustmentKind adjustmentKind;
+  final ValueChanged<PaymentAdjustmentKind> onAdjustmentKindChanged;
+  final List<PaymentCardTypeAdmin> cardTypes;
+  final ValueChanged<List<PaymentCardTypeAdmin>> onCardTypesChanged;
   final bool enabled;
   final bool initiallyExpanded;
 
-  static String branchesSummary(
-    List<Branch> branches,
-    List<int> selectedIds,
-  ) {
-    if (selectedIds.isEmpty) return 'Ninguna sucursal';
-    final names = branches
-        .where((b) => selectedIds.contains(b.id))
-        .map((b) => b.name)
-        .toList();
-    if (names.isEmpty) return '${selectedIds.length} seleccionada(s)';
-    if (names.length <= 2) return names.join(', ');
-    return '${names.take(2).join(', ')} +${names.length - 2}';
+  static String branchesSummary(List<Branch> branches, List<int> selectedIds) {
+    return PaymentMethodBranchesSection.summary(branches, selectedIds);
   }
 
-  void _toggleBranch(int branchId, bool selected) {
-    if (selected) {
-      onBranchesChanged([...selectedBranchIds, branchId]);
-    } else {
-      onBranchesChanged(
-        selectedBranchIds.where((id) => id != branchId).toList(),
-      );
+  @override
+  State<PaymentMethodSettingsCard> createState() =>
+      _PaymentMethodSettingsCardState();
+}
+
+class _PaymentMethodSettingsCardState extends State<PaymentMethodSettingsCard> {
+  late bool _bodyBuilt;
+  late bool _expanded;
+  late List<PaymentCardTypeAdmin> _cardTypes;
+
+  @override
+  void initState() {
+    super.initState();
+    _bodyBuilt = widget.initiallyExpanded;
+    _expanded = widget.initiallyExpanded;
+    _cardTypes = List<PaymentCardTypeAdmin>.from(widget.cardTypes);
+  }
+
+  @override
+  void didUpdateWidget(covariant PaymentMethodSettingsCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.cardTypes, widget.cardTypes) &&
+        !identical(_cardTypes, widget.cardTypes)) {
+      _cardTypes = List<PaymentCardTypeAdmin>.from(widget.cardTypes);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final expandedFill = AppColors.primary.withValues(alpha: 0.03);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 0,
+      color: _expanded ? expandedFill : Colors.white,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: Colors.grey.shade200),
+        side: BorderSide(
+          color: _expanded
+              ? AppColors.primary.withValues(alpha: 0.45)
+              : Colors.grey.shade200,
+          width: _expanded ? 1.5 : 1,
+        ),
       ),
       clipBehavior: Clip.antiAlias,
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           maintainState: true,
-          initiallyExpanded: initiallyExpanded,
+          initiallyExpanded: widget.initiallyExpanded,
+          onExpansionChanged: (expanded) {
+            setState(() {
+              _expanded = expanded;
+              if (expanded) _bodyBuilt = true;
+            });
+          },
           tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           childrenPadding: EdgeInsets.zero,
           leading: CircleAvatar(
             backgroundColor: AppColors.primary.withValues(alpha: 0.1),
             child: Icon(
               getPaymentMethodIcon(
-                paymentMethod.description,
-                paymentMethod.shortDescription,
+                widget.paymentMethod.description,
+                widget.paymentMethod.shortDescription,
               ),
               color: AppColors.primary,
             ),
           ),
           title: Text(
-            paymentMethod.shortDescription,
+            widget.paymentMethod.shortDescription,
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           subtitle: Text(
-            paymentMethod.description,
+            widget.paymentMethod.description,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          children: [
-            SettingsExpandableSection(
-              icon: Icons.storefront_outlined,
-              title: 'Sucursales',
-              subtitle: branchesSummary(branches, selectedBranchIds),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    'Habilitado en',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade700,
-                      letterSpacing: 0.2,
+          children: _bodyBuilt
+              ? [
+                  if (!adminCardsHaveInstallments(_cardTypes)) ...[
+                    PaymentMethodLocalConfigSection(
+                      discountController: widget.discountController,
+                      adjustmentKind: widget.adjustmentKind,
+                      onAdjustmentKindChanged: widget.onAdjustmentKindChanged,
+                      enabled: widget.enabled,
                     ),
-                  ),
-                ),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: branches.map((branch) {
-                    final isSelected = selectedBranchIds.contains(branch.id);
-                    return PrimaryFilterChip(
-                      label: branch.name,
-                      selected: isSelected,
-                      onSelected: enabled
-                          ? (value) => _toggleBranch(branch.id, value)
-                          : null,
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-            Divider(height: 0.2, color: Colors.grey.shade300, thickness: 0.2),
-            SettingsExpandableSection(
-              icon: Icons.calendar_today_outlined,
-              title: 'Días con descuento / recargo',
-              subtitle: WeekdaySelector.summary(enabledWeekdays),
-              children: [
-                Text(
-                  'Sin días seleccionados el % no aplica.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.grey.shade600,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                WeekdaySelector(
-                  selectedDays: enabledWeekdays,
-                  enabled: enabled,
-                  onChanged: onWeekdaysChanged,
-                ),
-              ],
-            ),
-            Divider(height: 0.2, color: Colors.grey.shade300, thickness: 0.2),
-            SettingsExpandableSection(
-              icon: Icons.receipt_long,
-              title: 'Ticket',
-              subtitle: displayMode.label,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: DropdownButtonFormField<PaymentAdjustmentDisplayMode>(
-                    initialValue: displayMode,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Cómo mostrar desc. / recargo',
-                      border: const OutlineInputBorder(),
-                      helperText: displayMode.helperText,
-                      isDense: true,
+                    Divider(
+                      height: 0.2,
+                      color: Colors.grey.shade300,
+                      thickness: 0.2,
                     ),
-                    items: PaymentAdjustmentDisplayMode.values
-                        .map(
-                          (m) => DropdownMenuItem(
-                            value: m,
-                            child: Text(
-                              m.label,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: enabled
-                        ? (value) {
-                            if (value == null) return;
-                            onDisplayModeChanged(value);
-                          }
-                        : null,
+                  ],
+                  PaymentMethodCardTypesAdminSection(
+                    paymentMethodId: widget.paymentMethod.id,
+                    cards: _cardTypes,
+                    defaultWeekdays: defaultInstallmentWeekdays(
+                      widget.enabledWeekdays,
+                    ),
+                    onChanged: (cards) {
+                      setState(() => _cardTypes = cards);
+                      widget.onCardTypesChanged(cards);
+                    },
+                    enabled: widget.enabled,
                   ),
-                ),
-              ],
-            ),
-          ],
+                  Divider(
+                    height: 0.2,
+                    color: Colors.grey.shade300,
+                    thickness: 0.2,
+                  ),
+                  PaymentMethodBranchesSection(
+                    branches: widget.branches,
+                    selectedBranchIds: widget.selectedBranchIds,
+                    enabled: widget.enabled,
+                    onChanged: widget.onBranchesChanged,
+                  ),
+                  if (!adminCardsHaveInstallments(_cardTypes)) ...[
+                    Divider(
+                      height: 0.2,
+                      color: Colors.grey.shade300,
+                      thickness: 0.2,
+                    ),
+                    PaymentMethodWeekdaysSection(
+                      enabledWeekdays: widget.enabledWeekdays,
+                      enabled: widget.enabled,
+                      onChanged: widget.onWeekdaysChanged,
+                    ),
+                  ],
+                  Divider(
+                    height: 0.2,
+                    color: Colors.grey.shade300,
+                    thickness: 0.2,
+                  ),
+                  PaymentMethodTicketSection(
+                    displayMode: widget.displayMode,
+                    enabled: widget.enabled,
+                    onChanged: widget.onDisplayModeChanged,
+                  ),
+                ]
+              : const <Widget>[],
         ),
       ),
     );

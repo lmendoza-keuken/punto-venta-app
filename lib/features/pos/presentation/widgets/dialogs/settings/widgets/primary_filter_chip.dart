@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 
-/// FilterChip con color primary (evita el flash de secondaryContainer de M3).
+/// Chip de selección inmediata, con primary sólido como el resto del diálogo.
 class PrimaryFilterChip extends StatelessWidget {
   const PrimaryFilterChip({
     super.key,
     required this.label,
     required this.selected,
     required this.onSelected,
-    this.showCheckmark = true,
+    this.showCheckmark = false,
     this.fillWidth = false,
   });
 
@@ -20,34 +20,49 @@ class PrimaryFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final chip = FilterChip(
-      label: fillWidth
-          ? SizedBox(
-              width: double.infinity,
-              child: Text(label, textAlign: TextAlign.center),
-            )
-          : Text(label),
-      selected: selected,
-      showCheckmark: showCheckmark,
-      checkmarkColor: AppColors.primary,
-      onSelected: onSelected,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      visualDensity: VisualDensity.compact,
-      color: WidgetStateProperty.resolveWith((states) {
-        if (states.contains(WidgetState.selected)) {
-          return AppColors.primary.withValues(alpha: 0.15);
-        }
-        return Colors.transparent;
-      }),
-      side: BorderSide(
-        color: selected ? AppColors.primary : Colors.grey.shade300,
-      ),
-      labelStyle: TextStyle(
-        color: selected ? AppColors.primary : Colors.black87,
-        fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-      ),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+    final enabled = onSelected != null;
+    final background = selected ? AppColors.primary : Colors.grey.shade100;
+    final foreground = selected ? Colors.white : Colors.grey.shade800;
+    final border = selected ? AppColors.primary : Colors.grey.shade300;
+
+    final chip = Material(
+      color: background,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: enabled ? () => onSelected!(!selected) : null,
+        borderRadius: BorderRadius.circular(10),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            mainAxisSize: fillWidth ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (showCheckmark && selected) ...[
+                Icon(Icons.check, size: 14, color: foreground),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: enabled ? foreground : Colors.grey.shade500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
 

@@ -2,7 +2,8 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 
 /// How payment-method discount/surcharge is rendered on the printed ticket.
 ///
-/// Fuente: preferencia **por medio de pago** (Configurar Métodos de Pago).
+/// Fuente: `discount_mode` en `configuration/payment_methods/v2`,
+/// preferencia **por medio de pago** (Configurar Métodos de Pago).
 /// Descuento y recargo usan el **mismo** modo.
 enum PaymentAdjustmentDisplayMode {
   /// Precios de ítem sin tocar; línea al pie + detalle bajo el método de pago.
@@ -38,6 +39,14 @@ extension PaymentAdjustmentDisplayModeX on PaymentAdjustmentDisplayMode {
       case PaymentAdjustmentDisplayMode.itemLevel:
         return 'Línea de descuento/recargo debajo de cada producto';
     }
+  }
+
+  static PaymentAdjustmentDisplayMode? tryFromStorage(String? value) {
+    if (value == null || value.isEmpty) return null;
+    for (final mode in PaymentAdjustmentDisplayMode.values) {
+      if (mode.name == value) return mode;
+    }
+    return null;
   }
 
   static PaymentAdjustmentDisplayMode fromStorage(
@@ -83,19 +92,79 @@ const kDefaultPaymentAdjustmentDisplayMode =
 /// Días ISO [DateTime.weekday]: 1 = lunes … 7 = domingo.
 const List<int> kAllWeekdays = [1, 2, 3, 4, 5, 6, 7];
 
+/// Etiquetas UI (diálogo de config).
 const Map<int, String> kWeekdayShortLabels = {
-  1: 'L',
-  2: 'M',
-  3: 'X',
-  4: 'J',
-  5: 'V',
-  6: 'S',
-  7: 'D',
+  1: 'Lun',
+  2: 'Mar',
+  3: 'Mie',
+  4: 'Jue',
+  5: 'Vier',
+  6: 'Sab',
+  7: 'Dom',
 };
+
+/// Valores que viajan en `discount_enabled_weekdays` (GET/PUT config).
+const Map<int, String> kWeekdayApiValues = {
+  1: 'Mon',
+  2: 'Tue',
+  3: 'Wed',
+  4: 'Thu',
+  5: 'Fri',
+  6: 'Sat',
+  7: 'Sun',
+};
+
+const Map<String, int> kWeekdayApiToInt = {
+  'Mon': 1,
+  'Tue': 2,
+  'Wed': 3,
+  'Thu': 4,
+  'Fri': 5,
+  'Sat': 6,
+  'Sun': 7,
+};
+
+/// GET config → modo de ticket. `null` si el backend no lo mandó.
+PaymentAdjustmentDisplayMode? discountModeFromApi(dynamic raw) {
+  if (raw == null) return null;
+  return PaymentAdjustmentDisplayModeX.tryFromStorage(raw.toString());
+}
+
+String? discountModeToApi(PaymentAdjustmentDisplayMode? mode) =>
+    mode?.storageValue;
+
+/// GET config → ints internos. Acepta ints `[1…7]` (formato actual) o
+/// strings `Mon`…`Sun` por compatibilidad.
+List<int>? weekdaysFromApi(List<dynamic>? raw) {
+  if (raw == null) return null;
+  final days = <int>[];
+  for (final e in raw) {
+    if (e is num) {
+      final d = e.toInt();
+      if (d >= 1 && d <= 7) days.add(d);
+      continue;
+    }
+    final key = e.toString().trim();
+    final d = kWeekdayApiToInt[key];
+    if (d != null) days.add(d);
+  }
+  days.sort();
+  return days;
+}
+
+/// PUT config ← ints internos → strings API (`Mon`…).
+List<String>? weekdaysToApi(List<int>? days) {
+  if (days == null) return null;
+  return [
+    for (final d in days)
+      if (kWeekdayApiValues.containsKey(d)) kWeekdayApiValues[d]!,
+  ];
+}
 
 /// Preferencias locales de desc./recargo por medio de pago.
 class PaymentMethodAdjustmentLocalPrefs {
   final PaymentAdjustmentDisplayMode displayMode;
+
   /// Días en que aplica el % (vacío = nunca). Default: todos.
   final List<int> enabledWeekdays;
 
@@ -109,18 +178,19 @@ class PaymentMethodAdjustmentLocalPrefs {
     return enabledWeekdays.contains(date.weekday);
   }
 
-  /// Aplica modo + días locales al medio (fuente de verdad en cobro/ticket).
+  /// Aplica modo de ticket local. Conserva días del catálogo si vinieron.
   PaymentMethod applyTo(PaymentMethod pm) {
     return pm.copyWith(
       adjustmentDisplayMode: displayMode,
-      discountEnabledWeekdays: List<int>.from(enabledWeekdays),
+      discountEnabledWeekdays:
+          pm.discountEnabledWeekdays ?? List<int>.from(enabledWeekdays),
     );
   }
 
   Map<String, dynamic> toJson() => {
-        'displayMode': displayMode.storageValue,
-        'enabledWeekdays': enabledWeekdays,
-      };
+    'displayMode': displayMode.storageValue,
+    'enabledWeekdays': enabledWeekdays,
+  };
 
   factory PaymentMethodAdjustmentLocalPrefs.fromJson(dynamic raw) {
     // Formato viejo: solo string del modo.

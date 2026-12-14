@@ -274,7 +274,9 @@ abstract class BaseTicketTemplate {
     var inlineNet = 0.0;
     final itemLevelDeltas = <double>[];
     for (final pm in methods) {
-      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(pm);
+      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(
+        pm,
+      );
       if (delta == 0) continue;
       switch (_modeFor(pm)) {
         case PaymentAdjustmentDisplayMode.itemInline:
@@ -343,11 +345,12 @@ abstract class BaseTicketTemplate {
             ? lineBasePrice * (item.weightKg ?? 0.0)
             : lineBasePrice * item.quantity;
         for (final pmDelta in itemLevelDeltas) {
-          final lineAdj = ApplyPaymentMethodDiscountUseCase.lineAdjustmentAmount(
-            lineBase: lineBase,
-            baseTotal: baseTotalForShare,
-            netAdjustment: pmDelta,
-          );
+          final lineAdj =
+              ApplyPaymentMethodDiscountUseCase.lineAdjustmentAmount(
+                lineBase: lineBase,
+                baseTotal: baseTotalForShare,
+                netAdjustment: pmDelta,
+              );
           if (lineAdj <= 0) continue;
           final isSurcharge = pmDelta > 0;
           commands.add(
@@ -379,7 +382,9 @@ abstract class BaseTicketTemplate {
 
     for (final pm in _printPaymentMethods()) {
       if (_modeFor(pm) != PaymentAdjustmentDisplayMode.footer) continue;
-      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(pm);
+      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(
+        pm,
+      );
       if (delta == 0) continue;
       final isSurcharge = delta > 0;
       footerDeltas.add((
@@ -581,6 +586,11 @@ abstract class BaseTicketTemplate {
           final amountStr = (pm.amount ?? 0).formatToCurrency();
           commands.add(TicketCommand.text("  - ${pm.description}: $amountStr"));
           commands.add(TicketCommand.feedLine());
+          final cardLine = pm.cardSelectionLabel;
+          if (cardLine != null) {
+            commands.add(TicketCommand.text("    $cardLine"));
+            commands.add(TicketCommand.feedLine());
+          }
         }
       } else {
         final pm = printJob.paymentMethod;
@@ -590,6 +600,11 @@ abstract class BaseTicketTemplate {
           ),
         );
         commands.add(TicketCommand.feedLine());
+        final cardLine = pm?.cardSelectionLabel;
+        if (cardLine != null) {
+          commands.add(TicketCommand.text("  $cardLine"));
+          commands.add(TicketCommand.feedLine());
+        }
       }
     }
 
@@ -789,6 +804,7 @@ class TicketCommand {
       TicketCommand._(TicketCommandType.setBarcodeWidth, width);
   factory TicketCommand.setBarcodeHRIPosition(int position) =>
       TicketCommand._(TicketCommandType.setBarcodeHRIPosition, position);
+
   /// [walkLines] solo aplica en PTA (avance Telpo antes de [paperCut]). Default 14 (demo Telpo).
   factory TicketCommand.cutPaper({int walkLines = 14}) =>
       TicketCommand._(TicketCommandType.cutPaper, walkLines);

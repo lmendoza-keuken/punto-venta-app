@@ -65,7 +65,7 @@ class PaymentRowWidget extends StatelessWidget {
                             fontWeight: FontWeight.bold, fontSize: 14),
                       ),
                       Text(
-                        paymentMethod.shortDescription,
+                        paymentMethod.selectionLabel,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style:

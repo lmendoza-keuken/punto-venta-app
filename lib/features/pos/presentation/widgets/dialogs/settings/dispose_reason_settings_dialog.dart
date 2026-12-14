@@ -6,6 +6,8 @@ import 'package:punto_venta_app/features/pos/domain/entities/dispose_reason.dart
 import 'package:punto_venta_app/features/pos/domain/usecases/create_dispose_reason_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/delete_dispose_reason_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_dispose_reasons_usecase.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/dispose_reason_list.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/settings_info_banner.dart';
 import 'package:punto_venta_app/injection_container.dart' as di;
 
 Future<void> showDisposeReasonSettingsDialog(BuildContext context) async {
@@ -37,9 +39,18 @@ class _DisposeReasonSettingsDialogState
   String? _errorMessage;
   bool _showCreateForm = false;
 
+  FetchDisposeReasonsUsecase get _fetchReasons =>
+      di.sl<FetchDisposeReasonsUsecase>();
+
   @override
   void initState() {
     super.initState();
+    final cached = _fetchReasons.cached;
+    if (cached != null) {
+      _reasons = List<DisposeReason>.from(cached);
+      _isLoading = false;
+      _showCreateForm = cached.isEmpty;
+    }
     _loadReasons();
   }
 
@@ -50,19 +61,45 @@ class _DisposeReasonSettingsDialogState
     super.dispose();
   }
 
+  InputDecoration _fieldDecoration({
+    required String label,
+    required String hint,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      filled: true,
+      fillColor: Colors.grey.shade50,
+      counterText: '',
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+    );
+  }
+
   Future<void> _loadReasons() async {
-    setState(() {
-      _isLoading = true;
+    if (_reasons.isEmpty) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = null;
+      });
+    } else {
       _errorMessage = null;
-    });
+    }
 
     try {
-      final reasons = await di.sl<FetchDisposeReasonsUsecase>()();
+      final reasons = await _fetchReasons();
       if (!mounted) return;
       setState(() {
         _reasons = reasons;
         _isLoading = false;
-        _showCreateForm = reasons.isEmpty;
+        if (reasons.isEmpty) _showCreateForm = true;
       });
     } catch (e) {
       if (!mounted) return;
@@ -109,8 +146,8 @@ class _DisposeReasonSettingsDialogState
       builder: (dialogContext) => AlertDialog(
         title: const Text('Eliminar motivo'),
         content: Text(
-          '¿Eliminar el motivo "${reason.description}"'
-          '${reason.code != null ? ' (${reason.code})' : ''}?',
+          'Se va a eliminar "${reason.description}"'
+          '${reason.code != null ? ' (${reason.code})' : ''}.',
         ),
         actions: [
           TextButton(
@@ -171,12 +208,7 @@ class _DisposeReasonSettingsDialogState
                 return newValue.copyWith(text: newValue.text.toUpperCase());
               }),
             ],
-            decoration: const InputDecoration(
-              labelText: 'Código',
-              hintText: 'Ej: VEN',
-              border: OutlineInputBorder(),
-              counterText: '',
-            ),
+            decoration: _fieldDecoration(label: 'Código', hint: 'Ej: VEN'),
             validator: (value) {
               final code = value?.trim() ?? '';
               if (code.isEmpty) return 'Código requerido';
@@ -190,10 +222,9 @@ class _DisposeReasonSettingsDialogState
             enabled: !_isSaving,
             textCapitalization: TextCapitalization.sentences,
             maxLines: 2,
-            decoration: const InputDecoration(
-              labelText: 'Descripción',
-              hintText: 'Ej: Mercadería vencida',
-              border: OutlineInputBorder(),
+            decoration: _fieldDecoration(
+              label: 'Descripción',
+              hint: 'Ej: Mercadería vencida',
             ),
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
@@ -214,12 +245,19 @@ class _DisposeReasonSettingsDialogState
                 ),
               const Spacer(),
               ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                ),
                 onPressed: _isSaving ? null : _save,
                 child: _isSaving
                     ? const SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Text('Guardar'),
               ),
@@ -232,57 +270,22 @@ class _DisposeReasonSettingsDialogState
 
   Widget _buildReasonsList() {
     if (_reasons.isEmpty) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Colors.grey.shade100,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: const Text(
-          'No hay motivos configurados. Creá el primero.',
-          textAlign: TextAlign.center,
-        ),
-      );
+      return const DisposeReasonsEmptyState();
     }
 
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxHeight: 280),
+      constraints: const BoxConstraints(maxHeight: 320),
       child: ListView.separated(
         shrinkWrap: true,
         itemCount: _reasons.length,
-        separatorBuilder: (_, __) => const Divider(height: 1),
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
         itemBuilder: (context, index) {
           final reason = _reasons[index];
-          final isDeleting = _deletingId == reason.id;
-          return ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(
-              backgroundColor: Colors.brown.withValues(alpha: 0.12),
-              foregroundColor: Colors.brown.shade700,
-              child: Text(
-                (reason.code ?? '?').toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            title: Text(reason.description),
-            subtitle: reason.code != null ? Text('Código: ${reason.code}') : null,
-            trailing: isDeleting
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : IconButton(
-                    tooltip: 'Eliminar',
-                    icon: const Icon(Icons.delete_outline, color: AppColors.error),
-                    onPressed: _deletingId != null || _isSaving
-                        ? null
-                        : () => _confirmDelete(reason),
-                  ),
+          return DisposeReasonTile(
+            reason: reason,
+            deleting: _deletingId == reason.id,
+            enabled: _deletingId == null && !_isSaving,
+            onDelete: () => _confirmDelete(reason),
           );
         },
       ),
@@ -291,65 +294,89 @@ class _DisposeReasonSettingsDialogState
 
   @override
   Widget build(BuildContext context) {
+    final busy = _isSaving || _deletingId != null;
+
     return AlertDialog(
-      title: const Text('Motivos de mal estado'),
+      title: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.delete_forever_outlined,
+              color: AppColors.primary,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Motivos de mal estado')),
+        ],
+      ),
       content: ResponsiveDialogWidth(
         preferredWidth: 460,
         child: _isLoading
             ? const SizedBox(
-                height: 120,
+                height: 140,
                 child: Center(child: CircularProgressIndicator()),
               )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (!_showCreateForm) ...[
-                    _buildReasonsList(),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: _deletingId != null
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SettingsInfoBanner(
+                      message:
+                          'Se usan al descartar mercadería en mal estado. '
+                          'El código queda asociado al movimiento.',
+                    ),
+                    const SizedBox(height: 14),
+                    if (!_showCreateForm) ...[
+                      Text(
+                        _reasons.length == 1
+                            ? '1 motivo'
+                            : '${_reasons.length} motivos',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _buildReasonsList(),
+                      const SizedBox(height: 12),
+                      DisposeReasonAddButton(
+                        onPressed: busy
                             ? null
                             : () => setState(() => _showCreateForm = true),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Nuevo motivo'),
                       ),
-                    ),
-                  ] else ...[
-                    if (_reasons.isNotEmpty) ...[
+                    ] else ...[
                       Text(
-                        'Alta de motivo',
-                        style: Theme.of(context).textTheme.titleMedium,
+                        _reasons.isEmpty
+                            ? 'Alta del primer motivo'
+                            : 'Nuevo motivo',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                       const SizedBox(height: 12),
+                      _buildCreateForm(),
                     ],
-                    _buildCreateForm(),
+                    if (_errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      SettingsErrorBanner(message: _errorMessage!),
+                    ],
                   ],
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 12),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.error.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        _errorMessage!,
-                        style: const TextStyle(color: AppColors.error),
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
       ),
       actions: [
         TextButton(
-          onPressed: _isSaving || _deletingId != null
-              ? null
-              : () => Navigator.of(context).pop(),
+          onPressed: busy ? null : () => Navigator.of(context).pop(),
           child: const Text('Cerrar'),
         ),
       ],

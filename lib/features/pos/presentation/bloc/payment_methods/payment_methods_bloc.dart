@@ -4,7 +4,11 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_payment_methods_config_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/save_payment_methods_config_usecase.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_method_config.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_method_discount_mock.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_method_weekday_rules.dart';
+
 import 'payment_methods_event.dart';
 import 'payment_methods_state.dart';
 
@@ -14,7 +18,7 @@ class PaymentMethodsBloc
   final FetchPaymentMethodsConfigUsecase fetchPaymentMethodsConfig;
   final SavePaymentMethodsConfigUsecase savePaymentMethodsConfig;
   final PaymentAdjustmentDisplayLocalDataSource
-      adjustmentDisplayLocalDataSource;
+  adjustmentDisplayLocalDataSource;
 
   PaymentMethodsBloc({
     required this.fetchPaymentMethods,
@@ -27,12 +31,77 @@ class PaymentMethodsBloc
     on<SavePaymentMethodsConfigEvent>(_onSavePaymentMethodsConfig);
   }
 
+  /// Une catálogo (`GET payment_methods/`: `%` y días) + config v2
+  /// (modo ticket). Si una cuota llega sin días, los completa desde GET v2.
   Future<List<PaymentMethod>> _withDisplayModes(
     List<PaymentMethod> methods,
   ) async {
-    return methods
-        .map(adjustmentDisplayLocalDataSource.hydrate)
-        .toList(growable: false);
+    final localPrefs = await adjustmentDisplayLocalDataSource.getPrefs();
+    Map<int, List<int>?> weekdaysByMethod = {};
+    Map<int, double?> discountByMethod = {};
+    Map<int, PaymentMethodConfig> configByMethod = {};
+    try {
+      final config = await fetchPaymentMethodsConfig();
+      weekdaysByMethod = {
+        for (final c in config.paymentMethodsConfig)
+          c.paymentMethodId: c.discountEnabledWeekdays,
+      };
+      discountByMethod = {
+        for (final c in config.paymentMethodsConfig)
+          c.paymentMethodId: c.discount,
+      };
+      configByMethod = {
+        for (final c in config.paymentMethodsConfig) c.paymentMethodId: c,
+      };
+    } catch (_) {
+      // Sin config: se usan prefs / default.
+    }
+
+    final mergedLocal = Map<int, PaymentMethodAdjustmentLocalPrefs>.from(
+      localPrefs,
+    );
+    final result = <PaymentMethod>[];
+
+    for (final pm in methods) {
+      final local = localPrefs[pm.id];
+      final fromConfig = weekdaysByMethod[pm.id];
+      final days =
+          pm.discountEnabledWeekdays ??
+          fromConfig ??
+          local?.enabledWeekdays ??
+          kAllWeekdays;
+      final mode =
+          configByMethod[pm.id]?.discountMode ??
+          local?.displayMode ??
+          pm.adjustmentDisplayMode ??
+          kDefaultPaymentAdjustmentDisplayMode;
+
+      mergedLocal[pm.id] = PaymentMethodAdjustmentLocalPrefs(
+        displayMode: mode,
+        enabledWeekdays: List<int>.from(days),
+      );
+
+      final configDiscount = discountByMethod[pm.id];
+      final stamped = stampPaymentMethodWeekdaysFromConfig(
+        pm,
+        configByMethod[pm.id],
+      );
+      result.add(
+        stamped.copyWith(
+          adjustmentDisplayMode: mode,
+          discountEnabledWeekdays: List<int>.from(days),
+          discount: pm.discount ?? configDiscount,
+        ),
+      );
+    }
+
+    try {
+      await adjustmentDisplayLocalDataSource.savePrefs(mergedLocal);
+    } catch (_) {
+      // Cache best-effort; el cobro igual usa los PM ya stampados.
+    }
+
+    return result;
   }
 
   PaymentMethod _hydrateSelected(PaymentMethod method) {
@@ -42,7 +111,9 @@ class PaymentMethodsBloc
   }
 
   Future<void> _onLoadPaymentMethods(
-      LoadPaymentMethods event, Emitter<PaymentMethodsState> emit) async {
+    LoadPaymentMethods event,
+    Emitter<PaymentMethodsState> emit,
+  ) async {
     final currentState = state;
     final currentSelectedPaymentMethod = currentState is PaymentMethodsLoaded
         ? currentState.selectedPaymentMethod
@@ -59,7 +130,9 @@ class PaymentMethodsBloc
 
       var selectedPaymentMethod = currentSelectedPaymentMethod;
       if ((selectedPaymentMethod == null ||
-              !paymentMethods.any((pm) => pm.id == selectedPaymentMethod!.id)) &&
+              !paymentMethods.any(
+                (pm) => pm.id == selectedPaymentMethod!.id,
+              )) &&
           paymentMethods.isNotEmpty) {
         selectedPaymentMethod = paymentMethods.first;
       } else if (paymentMethods.isEmpty) {
@@ -75,29 +148,42 @@ class PaymentMethodsBloc
                   receivedAmount: mocked.receivedAmount,
                   details: mocked.details,
                   discount: mocked.discount,
+                  selectedCardType: mocked.selectedCardType,
+                  selectedInstallment: restampSelectedInstallment(
+                    match.first.copyWith(
+                      selectedCardType: mocked.selectedCardType,
+                      selectedInstallment: mocked.selectedInstallment,
+                    ),
+                  ),
                 )
               : mocked;
         }
       }
 
-      emit(PaymentMethodsLoaded(
-        paymentMethods: paymentMethods,
-        selectedPaymentMethod: selectedPaymentMethod,
-      ));
+      emit(
+        PaymentMethodsLoaded(
+          paymentMethods: paymentMethods,
+          selectedPaymentMethod: selectedPaymentMethod,
+        ),
+      );
     } catch (e) {
       emit(PaymentMethodsError(e.toString()));
     }
   }
 
   void _onSelectPaymentMethod(
-      SelectPaymentMethodEvent event, Emitter<PaymentMethodsState> emit) {
+    SelectPaymentMethodEvent event,
+    Emitter<PaymentMethodsState> emit,
+  ) {
     final incoming = event.paymentMethod;
     PaymentMethod? selected;
     if (incoming != null) {
       final current = state;
       // Preferir el del catálogo (ya con prefs) y conservar datos de cobro.
       if (current is PaymentMethodsLoaded) {
-        final match = current.paymentMethods.where((pm) => pm.id == incoming.id);
+        final match = current.paymentMethods.where(
+          (pm) => pm.id == incoming.id,
+        );
         if (match.isNotEmpty) {
           selected = match.first.copyWith(
             amount: incoming.amount,
@@ -105,6 +191,12 @@ class PaymentMethodsBloc
             details: incoming.details,
             discount: incoming.discount,
             qrType: incoming.qrType,
+            cardTypes: incoming.cardTypes,
+            selectedCardType: incoming.selectedCardType,
+            selectedInstallment: incoming.selectedInstallment,
+            clearCardSelection:
+                incoming.selectedCardType == null &&
+                incoming.selectedInstallment == null,
           );
         }
       }
@@ -112,18 +204,26 @@ class PaymentMethodsBloc
     }
     final current = state;
     if (current is PaymentMethodsLoaded) {
-      emit(PaymentMethodsLoaded(
+      emit(
+        PaymentMethodsLoaded(
           paymentMethods: current.paymentMethods,
-          selectedPaymentMethod: selected));
+          selectedPaymentMethod: selected,
+        ),
+      );
     } else {
-      emit(PaymentMethodsLoaded(
-          paymentMethods: const [], selectedPaymentMethod: selected));
+      emit(
+        PaymentMethodsLoaded(
+          paymentMethods: const [],
+          selectedPaymentMethod: selected,
+        ),
+      );
     }
   }
 
   Future<void> _onSavePaymentMethodsConfig(
-      SavePaymentMethodsConfigEvent event,
-      Emitter<PaymentMethodsState> emit) async {
+    SavePaymentMethodsConfigEvent event,
+    Emitter<PaymentMethodsState> emit,
+  ) async {
     emit(PaymentMethodsSaving());
     try {
       await savePaymentMethodsConfig(event.config);

@@ -1,9 +1,84 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:punto_venta_app/core/utils/enums.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 part 'payment_method_model.freezed.dart';
 part 'payment_method_model.g.dart';
+
+@freezed
+abstract class PaymentInstallmentModel with _$PaymentInstallmentModel {
+  const PaymentInstallmentModel._();
+
+  const factory PaymentInstallmentModel({
+    /// Cantidad de cuotas (1, 3, 6, 12, …).
+    @JsonKey(name: 'quantity') required int quantity,
+
+    /// % con signo de esa cuota (`>0` descuento, `<0` recargo).
+    @JsonKey(name: 'discount') double? discount,
+
+    /// Días de esa cuota si el catálogo los envía. Interno 1=lun…7=dom.
+    @JsonKey(
+      name: 'discount_enabled_weekdays',
+      includeIfNull: false,
+      fromJson: weekdaysFromApi,
+      toJson: weekdaysToApi,
+    )
+    List<int>? discountEnabledWeekdays,
+  }) = _PaymentInstallmentModel;
+
+  factory PaymentInstallmentModel.fromJson(Map<String, dynamic> json) =>
+      _$PaymentInstallmentModelFromJson(json);
+
+  factory PaymentInstallmentModel.fromEntity(PaymentInstallment entity) {
+    return PaymentInstallmentModel(
+      quantity: entity.quantity,
+      discount: entity.discount,
+      discountEnabledWeekdays: entity.discountEnabledWeekdays,
+    );
+  }
+
+  PaymentInstallment toEntity() {
+    return PaymentInstallment(
+      quantity: quantity,
+      discount: discount,
+      discountEnabledWeekdays: discountEnabledWeekdays,
+    );
+  }
+}
+
+@freezed
+abstract class PaymentCardTypeModel with _$PaymentCardTypeModel {
+  const PaymentCardTypeModel._();
+
+  const factory PaymentCardTypeModel({
+    /// Identificador de marca: `visa`, `mastercard`, `amex`, `naranja`, …
+    @JsonKey(name: 'type') required String type,
+    @JsonKey(name: 'description') String? description,
+    @JsonKey(name: 'installments') List<PaymentInstallmentModel>? installments,
+  }) = _PaymentCardTypeModel;
+
+  factory PaymentCardTypeModel.fromJson(Map<String, dynamic> json) =>
+      _$PaymentCardTypeModelFromJson(json);
+
+  factory PaymentCardTypeModel.fromEntity(PaymentCardType entity) {
+    return PaymentCardTypeModel(
+      type: entity.type,
+      description: entity.description,
+      installments: entity.installments
+          .map(PaymentInstallmentModel.fromEntity)
+          .toList(),
+    );
+  }
+
+  PaymentCardType toEntity() {
+    return PaymentCardType(
+      type: type,
+      description: description,
+      installments: installments?.map((e) => e.toEntity()).toList() ?? const [],
+    );
+  }
+}
 
 @freezed
 abstract class PaymentMethodModel with _$PaymentMethodModel {
@@ -16,7 +91,22 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
     @JsonKey(name: 'deleted_at') String? deletedAt,
     @JsonKey(name: 'qr_type', fromJson: qrTypeFromJson, toJson: qrTypeToJson)
     QrType? qrType,
+
+    /// % del medio (`>0` descuento, `<0` recargo). En tarjetas puede
+    /// complementar / ser default si no hay cuota elegida.
     @JsonKey(name: 'discount') double? discount,
+
+    /// Días del método. Interno 1=lun…7=dom. Con cuotas el backend manda `[]`.
+    @JsonKey(
+      name: 'discount_enabled_weekdays',
+      includeIfNull: false,
+      fromJson: weekdaysFromApi,
+      toJson: weekdaysToApi,
+    )
+    List<int>? discountEnabledWeekdays,
+
+    /// Solo débito/crédito: marcas + cuotas con % propio.
+    @JsonKey(name: 'card_types') List<PaymentCardTypeModel>? cardTypes,
   }) = _PaymentMethodModel;
 
   factory PaymentMethodModel.fromJson(Map<String, dynamic> json) =>
@@ -30,25 +120,32 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
       deletedAt: pm.deleteAt,
       qrType: pm.qrType,
       discount: pm.discount,
+      discountEnabledWeekdays: pm.discountEnabledWeekdays,
+      cardTypes: pm.cardTypes?.map(PaymentCardTypeModel.fromEntity).toList(),
     );
   }
 
-  PaymentMethod toEntity() {
+  PaymentMethod toEntity({bool inferQrTypeIfMissing = true}) {
     return PaymentMethod(
       id: id ?? 0,
       description: description ?? "",
       shortDescription: shortDescription ?? "",
       deleteAt: deletedAt ?? "",
-      qrType: qrType ?? _inferQrType(description, shortDescription),
+      qrType:
+          qrType ??
+          (inferQrTypeIfMissing
+              ? _inferQrType(description, shortDescription)
+              : null),
       discount: discount,
+      discountEnabledWeekdays: discountEnabledWeekdays,
+      cardTypes: cardTypes?.map((e) => e.toEntity()).toList(),
     );
   }
 }
 
 /// Mientras el backend no envíe `qr_type`, se infiere por descripción.
 QrType? _inferQrType(String? description, String? shortDescription) {
-  final text =
-      '${description ?? ''} ${shortDescription ?? ''}'.toLowerCase();
+  final text = '${description ?? ''} ${shortDescription ?? ''}'.toLowerCase();
   if (text.contains('pvs')) return QrType.pvs;
   if (text.contains('mercadopago') || text.contains('mercado pago')) {
     return QrType.mp;

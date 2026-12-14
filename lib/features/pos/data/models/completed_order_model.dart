@@ -5,6 +5,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/completed_order.dar
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/client.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
+
 import 'cart_item_model.dart';
 
 part 'completed_order_model.g.dart';
@@ -21,11 +22,7 @@ class CompletedOrderModel {
   final DateTime completedAt;
   @JsonKey(name: 'client_name')
   final String? clientName;
-  @JsonKey(
-    name: 'client',
-    fromJson: _clientFromJson,
-    toJson: _clientToJson,
-  )
+  @JsonKey(name: 'client', fromJson: _clientFromJson, toJson: _clientToJson)
   final Client? client;
   @JsonKey(name: 'cashier_name')
   final String cashierName;
@@ -255,7 +252,7 @@ PaymentMethod? _paymentMethodFromJson(Map<String, dynamic>? json) {
     adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
       json['discount_mode'] as String?,
     ),
-  );
+  ).withRestoredCardSelection(json);
 }
 
 Map<String, dynamic>? _paymentMethodToJson(PaymentMethod? paymentMethod) {
@@ -273,54 +270,83 @@ Map<String, dynamic>? _paymentMethodToJson(PaymentMethod? paymentMethod) {
     if (paymentMethod.discount != null) 'discount': paymentMethod.discount,
     if (paymentMethod.adjustmentDisplayMode != null)
       'discount_mode': paymentMethod.adjustmentDisplayMode!.storageValue,
+    if (paymentMethod.selectedCardType != null)
+      'card_type': paymentMethod.selectedCardType!.type,
+    if (paymentMethod.selectedInstallment != null)
+      'installments': paymentMethod.selectedInstallment!.quantity,
   };
 }
 
 List<PaymentMethod>? _paymentMethodsFromJson(List<dynamic>? json) {
   if (json == null) return null;
   return json
-      .map((item) => PaymentMethod(
-            id: item['id'] as int,
-            description: item['description'] as String,
-            shortDescription: item['short_description'] as String,
-            deleteAt: item['delete_at'] as String,
-            amount: item['amount'] != null
-                ? (item['amount'] as num).toDouble()
-                : null,
-            receivedAmount: item['received_amount'] != null
-                ? (item['received_amount'] as num).toDouble()
-                : null,
-            details: item['details'] != null
-                ? PaymentMethodDetails.fromJson(
-                    item['details'] as Map<String, dynamic>)
-                : null,
-            discount: item['discount'] != null
-                ? (item['discount'] as num).toDouble()
-                : null,
-            adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
-              item['discount_mode'] as String?,
-            ),
-          ))
+      .map(
+        (item) => PaymentMethod(
+          id: item['id'] as int,
+          description: item['description'] as String,
+          shortDescription: item['short_description'] as String,
+          deleteAt: item['delete_at'] as String,
+          amount: item['amount'] != null
+              ? (item['amount'] as num).toDouble()
+              : null,
+          receivedAmount: item['received_amount'] != null
+              ? (item['received_amount'] as num).toDouble()
+              : null,
+          details: item['details'] != null
+              ? PaymentMethodDetails.fromJson(
+                  item['details'] as Map<String, dynamic>,
+                )
+              : null,
+          discount: item['discount'] != null
+              ? (item['discount'] as num).toDouble()
+              : null,
+          adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
+            item['discount_mode'] as String?,
+          ),
+        ).withRestoredCardSelection(Map<String, dynamic>.from(item as Map)),
+      )
       .toList();
 }
 
 List<Map<String, dynamic>>? _paymentMethodsToJson(
-    List<PaymentMethod>? paymentMethods) {
+  List<PaymentMethod>? paymentMethods,
+) {
   if (paymentMethods == null) return null;
   return paymentMethods
-      .map((pm) => {
-            'id': pm.id,
-            'description': pm.description,
-            'short_description': pm.shortDescription,
-            'delete_at': pm.deleteAt,
-            if (pm.amount != null) 'amount': pm.amount,
-            if (pm.receivedAmount != null) 'received_amount': pm.receivedAmount,
-            if (pm.details != null) 'details': pm.details!.toJson(),
-            if (pm.discount != null) 'discount': pm.discount,
-            if (pm.adjustmentDisplayMode != null)
-              'discount_mode': pm.adjustmentDisplayMode!.storageValue,
-          })
+      .map(
+        (pm) => {
+          'id': pm.id,
+          'description': pm.description,
+          'short_description': pm.shortDescription,
+          'delete_at': pm.deleteAt,
+          if (pm.amount != null) 'amount': pm.amount,
+          if (pm.receivedAmount != null) 'received_amount': pm.receivedAmount,
+          if (pm.details != null) 'details': pm.details!.toJson(),
+          if (pm.discount != null) 'discount': pm.discount,
+          if (pm.adjustmentDisplayMode != null)
+            'discount_mode': pm.adjustmentDisplayMode!.storageValue,
+          if (pm.selectedCardType != null)
+            'card_type': pm.selectedCardType!.type,
+          if (pm.selectedInstallment != null)
+            'installments': pm.selectedInstallment!.quantity,
+        },
+      )
       .toList();
+}
+
+extension on PaymentMethod {
+  PaymentMethod withRestoredCardSelection(Map<String, dynamic> json) {
+    final cardType = (json['card_type'] ?? json['cardType'])?.toString();
+    final rawInstallments = json['installments'] ?? json['installment'];
+    final installments = rawInstallments is num
+        ? rawInstallments.toInt()
+        : int.tryParse(rawInstallments?.toString() ?? '');
+    return restorePaymentMethodCardSelection(
+      this,
+      cardType: cardType,
+      installments: installments,
+    );
+  }
 }
 
 Client? _clientFromJson(Map<String, dynamic>? json) {

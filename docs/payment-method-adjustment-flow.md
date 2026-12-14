@@ -250,15 +250,37 @@ taxFactor = adjustedTotal / baseTotal
 IVA' / IIBB' / percepciones / interno  × taxFactor
 ```
 
-**Días habilitados:** en **Configurar Métodos de Pago** cada medio elige qué días de la semana aplica el % (default: todos; lista vacía = nunca). Se guarda en prefs locales y se **rehidrata** en catálogo, selección, ciclo de cobro (`_derivePaymentTotals`) y `ProcessSale`.
+**Días habilitados:** default todos; lista vacía = nunca.
+
+- Método **sin cuotas** (efectivo, transferencia, cuenta corriente, QR): los días siguen en el método (`payment_method_configs.discount_enabled_weekdays`).
+- Método **con cuotas**: cada cuota tiene `discount_enabled_weekdays`. El % de esa cuota aplica solo esos días. El campo del método puede ir vacío o usarse como default de UI al crear una cuota; la fuente de verdad de tarjeta es la cuota.
+
+Front: si `card_types` tiene cuotas → `installment.discount_enabled_weekdays`; si no → `payment_method.discount_enabled_weekdays`.
+
+Persistencia:
+- **PUT** `configuration/payment_methods/v2` → `discount`, `qr_type`, `discount_enabled_weekdays`: `["Mon","Tue",…]` + `card_types` (cuotas con sus días)
+- **GET** mismo path → `discount`, `qr_type`, `discount_enabled_weekdays`: `[1,2,…,7]` (`DateTime.weekday`) + `card_types` con IDs y días por cuota
+- UI diálogo: `Lun` `Mar` `Mie` `Jue` `Vier` `Sab` `Dom`. Con cuotas, el selector de días va en cada cuota (no en el método).
+- **GET/PUT** `configuration/payment_methods/v2` también lleva `discount_mode` (`footer` \| `itemInline` \| `itemLevel`) por medio
+- Cache local (SharedPreferences) espejo de **modo ticket**; cobro usa `%` y días de `GET payment_methods/` (método o cuota)
 
 `PaymentMethod.effectiveDiscount()`:
+- fuente del %: `selectedInstallment.discount` si hay cuota elegida; si no, `discount` del medio
+- días: si hay cuota elegida, `selectedInstallment.discountEnabledWeekdays`; si no, días del medio
 - si el día de hoy (`DateTime.weekday`, 1=lun…7=dom) **no** está habilitado → `% = 0`
-- si está habilitado → usa el `discount` del backend/mock
+- si está habilitado → usa ese %
 
-Así badge, Total a cobrar, ticket y payload (`paymentMethods[].discount`) quedan alineados con el día.
+Débito/crédito con `card_types` en el catálogo: al elegir el medio el PDV pide **marca** y **cuotas**. Payload: `card_type`, `installments`, `discount` (= % efectivo). El ticket y la reimpresión muestran esa marca y cantidad de cuotas bajo el medio.
 
-**Descuento y recargo** usan el modo de impresión (`PaymentAdjustmentDisplayMode`) configurable **por medio de pago** en **Configurar Métodos de Pago**. En multi-método **cada medio aplica su modo a la vez** (no se elige un solo ganador):
+En **Configurar Métodos de Pago** se administran en memoria y se persisten al Guardar con `PUT configuration/payment_methods/v2`:
+- `%` (`discount`) del medio: en la UI se elige **Descuento** o **Recargo** y se carga el porcentaje en positivo; al guardar se envía con signo (`>0` desc., `<0` recargo). Si el método tiene cuotas, esa sección se oculta y el % se carga en cada cuota.
+- tarjetas y cuotas (el backend sincroniza altas/bajas); cada cuota usa el mismo selector de desc./recargo y su propio selector de días
+
+Caja lee el catálogo sin IDs de tarjeta (`GET payment_methods/`), con `%` y `discount_enabled_weekdays` del método y de cada cuota. Tras Guardar, `PaymentMethodsBloc` recarga ese catálogo.
+
+Así badge, Total a cobrar, ticket y payload (`paymentMethods[].discount`) quedan alineados con el día / cuota.
+
+**Descuento y recargo** usan el modo de impresión (`PaymentAdjustmentDisplayMode`, campo `discount_mode`) configurable **por medio de pago** en **Configurar Métodos de Pago**. En multi-método **cada medio aplica su modo a la vez** (no se elige un solo ganador):
 
 | Modo | Ítems | Líneas |
 |------|--------|--------|

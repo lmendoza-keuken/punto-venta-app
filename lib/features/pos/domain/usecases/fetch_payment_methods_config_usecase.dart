@@ -6,6 +6,8 @@ class FetchPaymentMethodsConfigUsecase {
 
   FetchPaymentMethodsConfigUsecase(this.repository);
 
+  PaymentMethodsConfig? get cached => repository.cachedPaymentMethodsConfig;
+
   Future<PaymentMethodsConfig> call() async {
     return await repository.fetchPaymentMethodsConfig();
   }

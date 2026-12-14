@@ -1,15 +1,16 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
-import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/primary_filter_chip.dart';
 
-/// Selector de días de la semana en dos filas (L–J / V–D).
-class WeekdaySelector extends StatelessWidget {
+/// Selector de días de la semana en una fila de 7 columnas iguales.
+class WeekdaySelector extends StatefulWidget {
   const WeekdaySelector({
     super.key,
     required this.selectedDays,
     required this.onChanged,
     this.enabled = true,
-    this.spacing = 8,
+    this.spacing = 6,
   });
 
   final List<int> selectedDays;
@@ -24,49 +25,191 @@ class WeekdaySelector extends StatelessWidget {
     return sorted.map((d) => kWeekdayShortLabels[d]).join(', ');
   }
 
-  void _toggleDay(int day, bool selected) {
-    final next = List<int>.from(selectedDays);
-    if (selected) {
-      if (!next.contains(day)) next.add(day);
-    } else {
-      next.remove(day);
-    }
-    next.sort();
-    onChanged(next);
+  @override
+  State<WeekdaySelector> createState() => _WeekdaySelectorState();
+}
+
+class _WeekdaySelectorState extends State<WeekdaySelector> {
+  late List<int> _selectedDays;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedDays = List<int>.from(widget.selectedDays);
   }
 
-  Widget _buildRow(List<int> rowDays) {
-    return Row(
-      children: [
-        for (var i = 0; i < rowDays.length; i++) ...[
-          if (i > 0) SizedBox(width: spacing),
-          Expanded(
-            child: PrimaryFilterChip(
-              label: kWeekdayShortLabels[rowDays[i]]!,
-              selected: selectedDays.contains(rowDays[i]),
-              showCheckmark: false,
-              fillWidth: true,
-              onSelected: enabled
-                  ? (value) => _toggleDay(rowDays[i], value)
-                  : null,
-            ),
-          ),
-        ],
-      ],
-    );
+  @override
+  void didUpdateWidget(covariant WeekdaySelector oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!listEquals(oldWidget.selectedDays, widget.selectedDays) &&
+        !listEquals(_selectedDays, widget.selectedDays)) {
+      _selectedDays = List<int>.from(widget.selectedDays);
+    }
+  }
+
+  void _emit(List<int> next) {
+    setState(() => _selectedDays = next);
+    widget.onChanged(next);
+  }
+
+  void _toggleDay(int day) {
+    final next = List<int>.from(_selectedDays);
+    if (next.contains(day)) {
+      next.remove(day);
+    } else {
+      next.add(day);
+    }
+    next.sort();
+    _emit(next);
+  }
+
+  String get _statusLabel {
+    if (_selectedDays.isEmpty) return 'Ningún día habilitado';
+    if (_selectedDays.length == 7) return 'Los 7 días habilitados';
+    return '${_selectedDays.length} de 7 días habilitados';
   }
 
   @override
   Widget build(BuildContext context) {
-    final days = kAllWeekdays.toList();
-    final split = (days.length + 1) ~/ 2;
-
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _buildRow(days.sublist(0, split)),
-        SizedBox(height: spacing),
-        _buildRow(days.sublist(split)),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _statusLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: _selectedDays.isEmpty
+                      ? Colors.orange.shade800
+                      : Colors.grey.shade700,
+                ),
+              ),
+            ),
+            _QuickDayAction(
+              label: 'Todos',
+              selected: _selectedDays.length == 7,
+              onTap: widget.enabled
+                  ? () => _emit(List<int>.from(kAllWeekdays))
+                  : null,
+            ),
+            const SizedBox(width: 6),
+            _QuickDayAction(
+              label: 'Ninguno',
+              selected: _selectedDays.isEmpty,
+              onTap: widget.enabled ? () => _emit(const []) : null,
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            for (var i = 0; i < kAllWeekdays.length; i++) ...[
+              if (i > 0) SizedBox(width: widget.spacing),
+              Expanded(
+                child: _WeekdayCell(
+                  label: kWeekdayShortLabels[kAllWeekdays[i]]!,
+                  selected: _selectedDays.contains(kAllWeekdays[i]),
+                  enabled: widget.enabled,
+                  onTap: () => _toggleDay(kAllWeekdays[i]),
+                ),
+              ),
+            ],
+          ],
+        ),
       ],
+    );
+  }
+}
+
+class _WeekdayCell extends StatelessWidget {
+  const _WeekdayCell({
+    required this.label,
+    required this.selected,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final background = selected ? AppColors.primary : Colors.grey.shade100;
+    final foreground = selected ? Colors.white : Colors.grey.shade800;
+    final border = selected ? AppColors.primary : Colors.grey.shade300;
+
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(10),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: border),
+          ),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: enabled ? foreground : Colors.grey.shade500,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickDayAction extends StatelessWidget {
+  const _QuickDayAction({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected
+          ? AppColors.primary.withValues(alpha: 0.12)
+          : Colors.transparent,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: selected ? AppColors.primary : Colors.grey.shade700,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
