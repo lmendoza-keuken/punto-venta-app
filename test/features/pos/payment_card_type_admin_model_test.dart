@@ -53,6 +53,7 @@ void main() {
           'discount': 10,
           'qr_type': 'MP',
           'discount_mode': 'footer',
+          'is_enabled': false,
           'discount_enabled_weekdays': [],
           'card_types': [
             {
@@ -83,6 +84,7 @@ void main() {
     expect(entity.discount, 10);
     expect(entity.qrType, QrType.mp);
     expect(entity.discountMode, PaymentAdjustmentDisplayMode.footer);
+    expect(entity.isEnabled, isFalse);
     expect(entity.cardTypes, hasLength(1));
     expect(entity.cardTypes.first.id, 7);
     expect(entity.cardTypes.first.paymentMethodId, 2);
@@ -120,6 +122,7 @@ void main() {
             qrType: QrType.pvs,
             discountEnabledWeekdays: [],
             discountMode: PaymentAdjustmentDisplayMode.footer,
+            isEnabled: false,
             cardTypes: [
               PaymentCardTypeAdmin(
                 id: 7,
@@ -151,6 +154,7 @@ void main() {
     expect(method['discount'], -5);
     expect(method['qr_type'], 'PVS');
     expect(method['discount_mode'], 'footer');
+    expect(method['is_enabled'], isFalse);
     expect(method['discount_enabled_weekdays'], isEmpty);
     final card = method['card_types'] as List;
     final firstCard = card.first as Map;

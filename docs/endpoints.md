@@ -110,12 +110,14 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | Method | Path | Service / file |
 |--------|------|----------------|
 | GET | `payment_methods/` | `PaymentMethodService` — `payment_method_remote_datasource.dart` |
-| GET | `configuration/payment_methods/v2` | idem — settings: sucursales, `%`, QR, días, `discount_mode` y `card_types` con IDs |
-| PUT | `configuration/payment_methods/v2` | idem — mismo shape; el backend sincroniza `%`, QR, `discount_mode` y tarjetas/cuotas |
+| GET | `configuration/payment_methods/v2` | idem — settings: sucursales, `%`, QR, días, `discount_mode`, `is_enabled` y `card_types` con IDs |
+| PUT | `configuration/payment_methods/v2` | idem — mismo shape; el backend sincroniza `%`, QR, `discount_mode`, `is_enabled` y tarjetas/cuotas |
 
 `GET payment_methods/` — catálogo de caja. Front: `PaymentMethodModel` / entidad `PaymentMethod`.
 Campos:
 - `id`, `description`, `short_description`, `deleted_at`
+- `is_enabled`: boolean. `false` oculta el medio en confirmación. `deleted_at` con valor pesa más: el medio está dado de baja.
+- `is_card`: `"S"` \| `"N"`. Settings muestra tarjetas/cuotas solo si es `S`.
 - `discount` (double?, % con signo del medio)
 - `discount_enabled_weekdays`: `[1..7]` (`1`=lun … `7`=dom). Vacío `[]` = % nunca. En métodos **con cuotas** el backend manda `[]`; los días reales van en cada cuota.
 - `discount_mode`: `footer` \| `itemInline` \| `itemLevel`. Caja lo usa para el ticket.
@@ -148,6 +150,7 @@ En cobro, si el medio tiene `card_types`, el PDV pide marca + cuota. El `%` efec
   - **PUT**: `type`, `description`, `installments[{quantity, discount, discount_enabled_weekdays}]` (sin IDs; días en `Mon`…`Sun`)
   - **GET**: además `id` de tarjeta y de cada cuota; días de cuota en `[1..7]`
 - `discount_mode`: cómo se muestra desc./recargo en el ticket (`footer` \| `itemInline` \| `itemLevel`). Viaja en GET y PUT. SharedPreferences queda como espejo local.
+- `is_enabled`: boolean. Settings lo cambia con un switch. Caja oculta el medio si es `false`.
 
 ### Ticket config / clients / suppliers / taxes
 

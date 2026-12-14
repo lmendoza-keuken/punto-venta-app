@@ -96,16 +96,17 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
     // 1. Sync length of amountControllers — muestran monto cobrado (ajustado).
     while (_amountControllers.length < payments.length) {
       final pm = payments[_amountControllers.length];
-      final isCash = pm.description.toLowerCase().contains('efectivo') ||
+      final isCash =
+          pm.description.toLowerCase().contains('efectivo') ||
           pm.shortDescription.toLowerCase().contains('efectivo');
       final adjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
         pm.amount ?? 0.0,
         pm.effectiveDiscount(),
       );
       final display = isCash ? (pm.receivedAmount ?? adjusted) : adjusted;
-      _amountControllers.add(TextEditingController(
-        text: formatter.format(display),
-      ));
+      _amountControllers.add(
+        TextEditingController(text: formatter.format(display)),
+      );
     }
     while (_amountControllers.length > payments.length) {
       _amountControllers.last.dispose();
@@ -142,7 +143,8 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
     for (int i = 0; i < payments.length; i++) {
       final pm = payments[i];
 
-      final isCash = pm.description.toLowerCase().contains('efectivo') ||
+      final isCash =
+          pm.description.toLowerCase().contains('efectivo') ||
           pm.shortDescription.toLowerCase().contains('efectivo');
 
       final adjusted = ApplyPaymentMethodDiscountUseCase.applyToAmount(
@@ -150,13 +152,14 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
         pm.effectiveDiscount(),
       );
       // Input único = cobrado: efectivo usa recibido; resto el ajustado.
-      final double modelCollected =
-          isCash ? (pm.receivedAmount ?? adjusted) : adjusted;
+      final double modelCollected = isCash
+          ? (pm.receivedAmount ?? adjusted)
+          : adjusted;
       final String controllerText = _amountControllers[i].text;
       final double? parsedAmount = controllerText.parseFormattedDouble();
       final bool isEditing = _amountFocusNodes[i].hasFocus;
-      final bool amountsDiffer = parsedAmount == null ||
-          (parsedAmount - modelCollected).abs() > 0.009;
+      final bool amountsDiffer =
+          parsedAmount == null || (parsedAmount - modelCollected).abs() > 0.009;
 
       if (isEditing) {
         // No pisar el input con foco (si no, al bajar 31.000 → 30.000 vuelve).
@@ -248,23 +251,18 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
             if (payments.length == 1 && isCashMethod(payments.first)) {
               return;
             }
-            for (var i = 0;
-                i < payments.length && i < _amountControllers.length;
-                i++) {
-              final parsed =
-                  _amountControllers[i].text.parseFormattedDouble();
+            for (
+              var i = 0;
+              i < payments.length && i < _amountControllers.length;
+              i++
+            ) {
+              final parsed = _amountControllers[i].text.parseFormattedDouble();
               if (parsed == null) continue;
-              cubit.updatePaymentCollectedAmount(
-                i,
-                parsed,
-                widget.totalAmount,
-              );
+              cubit.updatePaymentCollectedAmount(i, parsed, widget.totalAmount);
             }
           }
 
-          void onAddMethod(
-            List<PaymentMethod> paymentMethods,
-          ) {
+          void onAddMethod(List<PaymentMethod> paymentMethods) {
             void runAdd() {
               if (!mounted) return;
               commitAmountFieldsFromControllers();
@@ -277,11 +275,7 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                 totalAllocated: cubit.state.totalAllocated,
                 getPaymentMethodIcon: getPaymentMethodIcon,
                 onMethodAdded: (pm, defaultAmount) {
-                  cubit.addPaymentMethod(
-                    pm,
-                    defaultAmount,
-                    widget.totalAmount,
-                  );
+                  cubit.addPaymentMethod(pm, defaultAmount, widget.totalAmount);
                   // Foco en el método nuevo (el saldo precargado).
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (!mounted || _amountFocusNodes.isEmpty) return;
@@ -307,7 +301,7 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
           // como completo (si no, el faltante se etiqueta como "Descuento").
           final allocationComplete =
               double.parse(totalAllocated.toStringAsFixed(2)) ==
-                  double.parse(widget.totalAmount.toStringAsFixed(2));
+              double.parse(widget.totalAmount.toStringAsFixed(2));
           final showNetAdjustmentLabel = hasPaymentAdj && allocationComplete;
 
           // Con 1 medio, Total a cobrar = venta completa con % de ese medio
@@ -325,9 +319,9 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
               Text(
                 'Total venta:',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.primary,
-                    ),
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primary,
+                ),
               ),
               Container(
                 width: double.infinity,
@@ -345,19 +339,19 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                     widget.totalAmount.formatToCurrency(),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                          fontSize: 36,
-                        ),
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.primary,
+                      fontSize: 36,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
               Text(
                 'Métodos de Pago',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 10),
               BlocBuilder<PaymentMethodsBloc, PaymentMethodsState>(
@@ -381,8 +375,11 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                       ),
                       child: Row(
                         children: [
-                          const Icon(Icons.error_outline,
-                              size: 20, color: AppColors.error),
+                          const Icon(
+                            Icons.error_outline,
+                            size: 20,
+                            color: AppColors.error,
+                          ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
@@ -396,7 +393,9 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                   }
 
                   if (pmState is PaymentMethodsLoaded) {
-                    final paymentMethods = pmState.paymentMethods;
+                    final paymentMethods = pmState.paymentMethods
+                        .where((pm) => pm.isAvailableForCheckout)
+                        .toList();
                     final selected = pmState.selectedPaymentMethod;
 
                     if (paymentMethods.isEmpty) {
@@ -411,8 +410,11 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                         ),
                         child: const Row(
                           children: [
-                            Icon(Icons.warning,
-                                size: 20, color: AppColors.warning),
+                            Icon(
+                              Icons.warning,
+                              size: 20,
+                              color: AppColors.warning,
+                            ),
                             SizedBox(width: 12),
                             Expanded(
                               child: Text(
@@ -427,23 +429,23 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
 
                     if (selectedPayments.length > 1) {
                       return MultiplePaymentsSection(
-                        paymentRows: List.generate(
-                          selectedPayments.length,
-                          (index) {
-                            final pm = selectedPayments[index];
-                            final isCash = isCashMethod(pm);
-                            return CheckoutPaymentRow(
-                              index: index,
-                              paymentMethod: pm,
-                              amountController: _amountControllers[index],
-                              amountFocusNode: _amountFocusNodes[index],
-                              receivedController:
-                                  isCash ? _receivedControllers[index] : null,
-                              detailsControllers: _detailsControllers[index],
-                              totalAmount: widget.totalAmount,
-                            );
-                          },
-                        ),
+                        paymentRows: List.generate(selectedPayments.length, (
+                          index,
+                        ) {
+                          final pm = selectedPayments[index];
+                          final isCash = isCashMethod(pm);
+                          return CheckoutPaymentRow(
+                            index: index,
+                            paymentMethod: pm,
+                            amountController: _amountControllers[index],
+                            amountFocusNode: _amountFocusNodes[index],
+                            receivedController: isCash
+                                ? _receivedControllers[index]
+                                : null,
+                            detailsControllers: _detailsControllers[index],
+                            totalAmount: widget.totalAmount,
+                          );
+                        }),
                         onAddMethodPressed: () => onAddMethod(paymentMethods),
                       );
                     }
@@ -451,18 +453,18 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                     final singlePayment = selectedPayments.isNotEmpty
                         ? selectedPayments.first
                         : selected;
-                    final isCash = singlePayment != null &&
-                        isCashMethod(singlePayment);
+                    final isCash =
+                        singlePayment != null && isCashMethod(singlePayment);
                     // Paga con = Total a cobrar (ajustado), no Total venta.
                     final initialReceived =
                         singlePayment?.receivedAmount ?? displayAdjustedTotal;
                     final discountAmount =
                         (singlePayment?.effectiveDiscount() ?? 0) > 0
-                            ? double.parse(
-                                (widget.totalAmount - displayAdjustedTotal)
-                                    .toStringAsFixed(2),
-                              )
-                            : null;
+                        ? double.parse(
+                            (widget.totalAmount - displayAdjustedTotal)
+                                .toStringAsFixed(2),
+                          )
+                        : null;
 
                     // Monto parcial en no-efectivo (antes de agregar otro).
                     Widget? singleCollectedField;
@@ -473,14 +475,14 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                       final baseAmount = pm.amount ?? widget.totalAmount;
                       final currentCollected =
                           ApplyPaymentMethodDiscountUseCase.applyToAmount(
-                        baseAmount,
-                        pm.effectiveDiscount(),
-                      );
+                            baseAmount,
+                            pm.effectiveDiscount(),
+                          );
                       final expectedCollected =
                           ApplyPaymentMethodDiscountUseCase.applyToAmount(
-                        widget.totalAmount,
-                        pm.effectiveDiscount(),
-                      );
+                            widget.totalAmount,
+                            pm.effectiveDiscount(),
+                          );
                       singleCollectedField = Padding(
                         padding: const EdgeInsets.only(top: 12),
                         child: Column(
@@ -491,8 +493,8 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                               focusNode: _amountFocusNodes[0],
                               keyboardType:
                                   const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
+                                    decimal: true,
+                                  ),
                               inputFormatters: [CurrencyInputFormatter()],
                               decoration: InputDecoration(
                                 labelText: 'Monto a cobrar',
@@ -527,8 +529,8 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                             const SizedBox(height: 12),
                             PaymentCoverageStatusBanner(
                               expectedAmount: expectedCollected,
-                              enteredAmount: _amountControllers[0]
-                                      .text
+                              enteredAmount:
+                                  _amountControllers[0].text
                                       .parseFormattedDouble() ??
                                   currentCollected,
                             ),
@@ -545,9 +547,9 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                         selectedPaymentMethod: selected,
                         getPaymentMethodIcon: getPaymentMethodIcon,
                         onSelected: (pm) {
-                          context
-                              .read<PaymentMethodsBloc>()
-                              .add(SelectPaymentMethodEvent(pm));
+                          context.read<PaymentMethodsBloc>().add(
+                            SelectPaymentMethodEvent(pm),
+                          );
                         },
                       ),
                       detailsWidget: Column(
@@ -592,9 +594,9 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
               Text(
                 'Total a cobrar:',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.success,
-                    ),
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.success,
+                ),
               ),
               Container(
                 width: double.infinity,
@@ -612,10 +614,10 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                     displayAdjustedTotal.formatToCurrency(),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.success,
-                          fontSize: 36,
-                        ),
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.success,
+                      fontSize: 36,
+                    ),
                   ),
                 ),
               ),
@@ -626,8 +628,8 @@ class _CheckoutConfirmationViewState extends State<CheckoutConfirmationView> {
                       ? 'Recargo medios de pago: ${netAdjustment.formatToCurrency()}'
                       : 'Descuento medios de pago: ${(-netAdjustment).formatToCurrency()}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
               if (selectedPayments.length > 1) ...[

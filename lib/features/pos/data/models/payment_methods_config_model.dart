@@ -1,6 +1,7 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:punto_venta_app/core/utils/enums.dart';
 import 'package:punto_venta_app/features/pos/data/models/payment_card_type_admin_model.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
@@ -81,6 +82,14 @@ abstract class PaymentMethodConfigModel with _$PaymentMethodConfigModel {
       toJson: _cardTypesToPutJson,
     )
     List<PaymentCardTypeAdminModel>? cardTypes,
+    @JsonKey(
+      name: 'is_enabled',
+      includeIfNull: false,
+      readValue: _readIsEnabled,
+      fromJson: isEnabledFromApi,
+      toJson: isEnabledToApi,
+    )
+    bool? isEnabled,
   }) = _PaymentMethodConfigModel;
 
   factory PaymentMethodConfigModel.fromJson(Map<String, dynamic> json) =>
@@ -98,6 +107,7 @@ abstract class PaymentMethodConfigModel with _$PaymentMethodConfigModel {
       cardTypes: entity.cardTypes
           .map(PaymentCardTypeAdminModel.fromEntity)
           .toList(),
+      isEnabled: entity.isEnabled,
     );
   }
 
@@ -115,6 +125,7 @@ abstract class PaymentMethodConfigModel with _$PaymentMethodConfigModel {
               ?.map((e) => e.toEntity(paymentMethodId: paymentMethodId))
               .toList() ??
           const [],
+      isEnabled: isEnabled,
     );
   }
 }
@@ -125,3 +136,8 @@ List<Map<String, dynamic>>? _cardTypesToPutJson(
 
 Object? _readDiscountMode(Map<dynamic, dynamic> json, String key) =>
     json['discount_mode'] ?? json['discountMode'];
+
+Object? _readIsEnabled(Map<dynamic, dynamic> json, String key) =>
+    json['is_enabled'] ?? json['isEnabled'];
+
+bool? isEnabledToApi(bool? value) => value;

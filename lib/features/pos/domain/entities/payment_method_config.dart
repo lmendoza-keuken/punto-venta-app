@@ -1,5 +1,6 @@
 import 'package:punto_venta_app/core/utils/enums.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_card_type_admin.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 class PaymentMethodConfig {
@@ -23,6 +24,9 @@ class PaymentMethodConfig {
   /// Cómo mostrar desc./recargo en el ticket (`footer` \| `itemInline` \| `itemLevel`).
   final PaymentAdjustmentDisplayMode? discountMode;
 
+  /// Habilitado en caja. `null` = GET viejo / no enviado.
+  final bool? isEnabled;
+
   const PaymentMethodConfig({
     required this.paymentMethodId,
     required this.branchesSelected,
@@ -32,6 +36,7 @@ class PaymentMethodConfig {
     this.discountEnabledWeekdays,
     this.cardTypes = const [],
     this.discountMode,
+    this.isEnabled,
   });
 
   factory PaymentMethodConfig.fromJson(Map<String, dynamic> json) {
@@ -54,6 +59,7 @@ class PaymentMethodConfig {
       discountMode: discountModeFromApi(
         json['discountMode'] ?? json['discount_mode'],
       ),
+      isEnabled: isEnabledFromApi(json['isEnabled'] ?? json['is_enabled']),
     );
   }
 
@@ -66,6 +72,7 @@ class PaymentMethodConfig {
     if (discountEnabledWeekdays != null)
       'discount_enabled_weekdays': weekdaysToApi(discountEnabledWeekdays),
     if (discountMode != null) 'discount_mode': discountMode!.storageValue,
+    if (isEnabled != null) 'is_enabled': isEnabled,
   };
 }
 

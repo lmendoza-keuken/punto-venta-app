@@ -20,6 +20,7 @@ import 'package:punto_venta_app/injection_container.dart' as di;
 
 import 'widgets/pdv_client_selector.dart';
 import 'widgets/pdv_selected_client_status.dart';
+import 'widgets/settings_switch.dart';
 
 Future<({int pdvId, int sucursalId})?> showPdvSettingsDialog(
   BuildContext context,
@@ -339,7 +340,8 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                   color: AppColors.primary,
                                 ),
                                 border: OutlineInputBorder(),
-                                helperText: 'Sucursal fija cuando se factura a un cliente distinto al default',
+                                helperText:
+                                    'Sucursal fija cuando se factura a un cliente distinto al default',
                               ),
                               items: _branches.map((branch) {
                                 return DropdownMenuItem<Branch>(
@@ -375,7 +377,8 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                     color: AppColors.primary,
                                   ),
                                   border: OutlineInputBorder(),
-                                  helperText: 'Cantidad de días hacia atrás permitidos para anular',
+                                  helperText:
+                                      'Cantidad de días hacia atrás permitidos para anular',
                                 ),
                                 keyboardType: TextInputType.number,
                                 validator: (v) {
@@ -458,7 +461,8 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                       color: AppColors.primary,
                                     ),
                                     border: OutlineInputBorder(),
-                                    helperText: 'Cantidad de comprobantes emitidos antes de verificar una actualización',
+                                    helperText:
+                                        'Cantidad de comprobantes emitidos antes de verificar una actualización',
                                   ),
                                   keyboardType: TextInputType.number,
                                   validator: (v) {
@@ -482,7 +486,7 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                             title: 'Reportes',
                             icon: Icons.bar_chart_outlined,
                             children: [
-                              SwitchListTile(
+                              ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text(
                                   'Mostrar total de venta al cajero',
@@ -490,10 +494,18 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                 subtitle: const Text(
                                   'Sin esto, VEN/CAJ ven tickets pero no los totales del resumen',
                                 ),
-                                value: _showTotalSaleToCashier,
-                                onChanged: (value) {
+                                trailing: SettingsSwitch(
+                                  value: _showTotalSaleToCashier,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _showTotalSaleToCashier = value;
+                                    });
+                                  },
+                                ),
+                                onTap: () {
                                   setState(() {
-                                    _showTotalSaleToCashier = value;
+                                    _showTotalSaleToCashier =
+                                        !_showTotalSaleToCashier;
                                   });
                                 },
                               ),
@@ -503,7 +515,7 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                             title: 'Aplicacion / Modo Escaneo',
                             icon: Icons.receipt_long,
                             children: [
-                              SwitchListTile(
+                              ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: const Text(
                                   'Escaneo automático con cámara',
@@ -511,10 +523,18 @@ class _PdvSettingsDialogContentState extends State<_PdvSettingsDialogContent> {
                                 subtitle: const Text(
                                   'En el POS (modo código de barras), la cámara detecta códigos sin abrir la vista de escáner',
                                 ),
-                                value: _autoCameraBarcodeScan,
-                                onChanged: (value) {
+                                trailing: SettingsSwitch(
+                                  value: _autoCameraBarcodeScan,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _autoCameraBarcodeScan = value;
+                                    });
+                                  },
+                                ),
+                                onTap: () {
                                   setState(() {
-                                    _autoCameraBarcodeScan = value;
+                                    _autoCameraBarcodeScan =
+                                        !_autoCameraBarcodeScan;
                                   });
                                 },
                               ),

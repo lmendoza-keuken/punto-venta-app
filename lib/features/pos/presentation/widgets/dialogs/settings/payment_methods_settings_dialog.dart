@@ -61,6 +61,7 @@ class _PaymentMethodsSettingsDialogState
   final Map<int, PaymentAdjustmentKind> _adjustmentKinds = {};
   final Map<int, QrType?> _qrTypes = {};
   final Map<int, List<PaymentCardTypeAdmin>> _cardTypes = {};
+  final Map<int, bool> _enabledFlags = {};
 
   PaymentAdjustmentDisplayLocalDataSource get _prefsDs =>
       di.sl<PaymentAdjustmentDisplayLocalDataSource>();
@@ -84,8 +85,13 @@ class _PaymentMethodsSettingsDialogState
     _hasEdits = true;
   }
 
-  List<PaymentMethod> _activeMethods(List<PaymentMethod> methods) {
-    return methods.where((pm) => pm.deleteAt.isEmpty).toList();
+  List<PaymentMethod> _settingsMethods(List<PaymentMethod> methods) {
+    final list = List<PaymentMethod>.from(methods);
+    list.sort((a, b) {
+      if (a.isDeleted != b.isDeleted) return a.isDeleted ? 1 : -1;
+      return 0;
+    });
+    return list;
   }
 
   List<Branch> _branchesFromPdvState(PdvConfigState state) {
@@ -102,7 +108,7 @@ class _PaymentMethodsSettingsDialogState
   void _hydrateFromLoadedPos() {
     final pmState = context.read<PaymentMethodsBloc>().state;
     final methods = pmState is PaymentMethodsLoaded
-        ? _activeMethods(pmState.paymentMethods)
+        ? _settingsMethods(pmState.paymentMethods)
         : const <PaymentMethod>[];
     final cachedConfig = di.sl<FetchPaymentMethodsConfigUsecase>().cached;
     final branches = _branchesFromPdvState(context.read<PdvConfigBloc>().state);
@@ -151,6 +157,9 @@ class _PaymentMethodsSettingsDialogState
     final discountModeFromConfig = <int, PaymentAdjustmentDisplayMode?>{
       for (final item in items) item.paymentMethodId: item.discountMode,
     };
+    final enabledFromConfig = <int, bool?>{
+      for (final item in items) item.paymentMethodId: item.isEnabled,
+    };
 
     for (final item in items) {
       _selectedBranches[item.paymentMethodId] = List<int>.from(
@@ -189,6 +198,7 @@ class _PaymentMethodsSettingsDialogState
       _qrTypes[pm.id] = hasQrFromConfig.contains(pm.id)
           ? (qrFromConfig[pm.id] ?? pm.qrType)
           : pm.qrType;
+      _enabledFlags[pm.id] = enabledFromConfig[pm.id] ?? pm.isEnabled;
       _selectedBranches.putIfAbsent(pm.id, () => <int>[]);
       _cardTypes.putIfAbsent(pm.id, () => const <PaymentCardTypeAdmin>[]);
     }
@@ -221,6 +231,7 @@ class _PaymentMethodsSettingsDialogState
         for (final e in _cardTypes.entries)
           e.key: List<PaymentCardTypeAdmin>.from(e.value),
       },
+      enabledFlags: Map<int, bool>.from(_enabledFlags),
     );
   }
 
@@ -284,7 +295,9 @@ class _PaymentMethodsSettingsDialogState
       ]);
       final branches = results[0] as List<Branch>;
       final config = results[1] as PaymentMethodsConfig;
-      final paymentMethods = _activeMethods(results[2] as List<PaymentMethod>);
+      final paymentMethods = _settingsMethods(
+        results[2] as List<PaymentMethod>,
+      );
       final savedPrefs =
           results[3] as Map<int, PaymentMethodAdjustmentLocalPrefs>;
 
@@ -327,7 +340,7 @@ class _PaymentMethodsSettingsDialogState
 
   Future<void> _onSave() async {
     final discounts = <int, double>{};
-    for (final pm in _paymentMethods) {
+    for (final pm in _paymentMethods.where((pm) => !pm.isDeleted)) {
       final parsed = parseAbsolutePercent(
         _discountControllers[pm.id]?.text ?? '',
       );
@@ -341,11 +354,12 @@ class _PaymentMethodsSettingsDialogState
       discounts[pm.id] = kind.applyTo(parsed);
     }
 
-    final list = _paymentMethods.map((pm) {
-      final cards = List<PaymentCardTypeAdmin>.from(
-        _cardTypes[pm.id] ?? const [],
-      );
-      final hasInstallments = adminCardsHaveInstallments(cards);
+    final list = _paymentMethods.where((pm) => !pm.isDeleted).map((pm) {
+      final isCardMethod = pm.showsCardTypesAdmin;
+      final cards = isCardMethod
+          ? List<PaymentCardTypeAdmin>.from(_cardTypes[pm.id] ?? const [])
+          : <PaymentCardTypeAdmin>[];
+      final hasInstallments = isCardMethod && adminCardsHaveInstallments(cards);
       return PaymentMethodConfig(
         paymentMethodId: pm.id,
         branchesSelected: _selectedBranches[pm.id] ?? [],
@@ -359,6 +373,7 @@ class _PaymentMethodsSettingsDialogState
         cardTypes: cards,
         discountMode:
             _displayModes[pm.id] ?? kDefaultPaymentAdjustmentDisplayMode,
+        isEnabled: _enabledFlags[pm.id] ?? pm.isEnabled,
       );
     }).toList();
 
@@ -465,9 +480,7 @@ class _PaymentMethodsSettingsDialogState
                               const Padding(
                                 padding: EdgeInsets.all(16),
                                 child: Center(
-                                  child: Text(
-                                    'No hay métodos de pago activos.',
-                                  ),
+                                  child: Text('No hay métodos de pago.'),
                                 ),
                               )
                             else
@@ -496,6 +509,14 @@ class _PaymentMethodsSettingsDialogState
                                   onCardTypesChanged: (cards) {
                                     _markEdited();
                                     _cardTypes[pm.id] = cards;
+                                  },
+                                  isMethodEnabled:
+                                      _enabledFlags[pm.id] ?? pm.isEnabled,
+                                  onEnabledChanged: (value) {
+                                    _markEdited();
+                                    setState(() {
+                                      _enabledFlags[pm.id] = value;
+                                    });
                                   },
                                   enabled: !isSaving,
                                   onBranchesChanged: (ids) {
@@ -557,6 +578,7 @@ class _PaymentMethodsDraft {
     required this.weekdays,
     required this.displayModes,
     required this.cardTypes,
+    required this.enabledFlags,
   });
 
   final Map<int, String> discounts;
@@ -565,6 +587,7 @@ class _PaymentMethodsDraft {
   final Map<int, List<int>> weekdays;
   final Map<int, PaymentAdjustmentDisplayMode> displayModes;
   final Map<int, List<PaymentCardTypeAdmin>> cardTypes;
+  final Map<int, bool> enabledFlags;
 
   bool matches(_PaymentMethodsDraft other) {
     final ids = {
@@ -580,6 +603,8 @@ class _PaymentMethodsDraft {
       ...other.displayModes.keys,
       ...cardTypes.keys,
       ...other.cardTypes.keys,
+      ...enabledFlags.keys,
+      ...other.enabledFlags.keys,
     };
     for (final id in ids) {
       if (!_sameDiscount(discounts[id], other.discounts[id])) return false;
@@ -588,6 +613,9 @@ class _PaymentMethodsDraft {
       if (!_sameInts(weekdays[id], other.weekdays[id])) return false;
       if (displayModes[id] != other.displayModes[id]) return false;
       if (!_sameCards(cardTypes[id], other.cardTypes[id])) return false;
+      if ((enabledFlags[id] ?? true) != (other.enabledFlags[id] ?? true)) {
+        return false;
+      }
     }
     return true;
   }

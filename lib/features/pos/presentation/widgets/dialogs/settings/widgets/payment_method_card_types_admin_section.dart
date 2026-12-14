@@ -6,6 +6,7 @@ import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustme
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_method_weekday_rules.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_adjustment_percent_field.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/settings_expandable_section.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/settings_info_banner.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/weekday_selector.dart';
 
 class PaymentMethodCardTypesAdminSection extends StatefulWidget {
@@ -119,28 +120,18 @@ class _CardTypesBody extends StatelessWidget {
               onEdit: () async {
                 final draft = await showDialog<_EditCardDraft>(
                   context: context,
-                  builder: (_) => _EditCardTypeDialog(card: entry.value),
+                  builder: (_) => _EditCardTypeDialog(
+                    card: entry.value,
+                    occupiedTypes: {
+                      for (final other in cards.asMap().entries)
+                        if (other.key != entry.key)
+                          other.value.type.toLowerCase(),
+                    },
+                  ),
                 );
                 if (draft == null) return;
                 final type = draft.type.trim().toLowerCase();
                 if (type.isEmpty) return;
-                final duplicate = cards.asMap().entries.any(
-                  (other) =>
-                      other.key != entry.key &&
-                      other.value.type.toLowerCase() == type,
-                );
-                if (duplicate) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Ya existe ese tipo de tarjeta en este método',
-                        ),
-                      ),
-                    );
-                  }
-                  return;
-                }
                 final next = List<PaymentCardTypeAdmin>.from(cards);
                 next[entry.key] = entry.value.copyWith(
                   type: type,
@@ -163,24 +154,19 @@ class _CardTypesBody extends StatelessWidget {
               onAddInstallment: () async {
                 final draft = await showDialog<_InstallmentDraft>(
                   context: context,
-                  builder: (_) =>
-                      _InstallmentFormDialog(defaultWeekdays: defaultWeekdays),
+                  builder: (_) => _InstallmentFormDialog(
+                    defaultWeekdays: defaultWeekdays,
+                    occupiedQuantities: {
+                      for (final item in entry.value.installments)
+                        item.quantity,
+                    },
+                  ),
                 );
                 if (draft == null) return;
                 if (draft.quantity <= 0) return;
-                final duplicate = entry.value.installments.any(
+                if (entry.value.installments.any(
                   (item) => item.quantity == draft.quantity,
-                );
-                if (duplicate) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Esa cantidad de cuotas ya existe en la tarjeta',
-                        ),
-                      ),
-                    );
-                  }
+                )) {
                   return;
                 }
                 final next = List<PaymentCardTypeAdmin>.from(cards);
@@ -203,25 +189,20 @@ class _CardTypesBody extends StatelessWidget {
                   builder: (_) => _InstallmentFormDialog(
                     installment: installment,
                     defaultWeekdays: defaultWeekdays,
+                    occupiedQuantities: {
+                      for (final item
+                          in entry.value.installments.asMap().entries)
+                        if (item.key != installmentIndex) item.value.quantity,
+                    },
                   ),
                 );
                 if (draft == null) return;
                 if (draft.quantity <= 0) return;
-                final duplicate = entry.value.installments.asMap().entries.any(
+                if (entry.value.installments.asMap().entries.any(
                   (item) =>
                       item.key != installmentIndex &&
                       item.value.quantity == draft.quantity,
-                );
-                if (duplicate) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'Esa cantidad de cuotas ya existe en la tarjeta',
-                        ),
-                      ),
-                    );
-                  }
+                )) {
                   return;
                 }
                 final installments = List<PaymentInstallmentAdmin>.from(
@@ -264,25 +245,17 @@ class _CardTypesBody extends StatelessWidget {
           onPressed: () async {
             final draft = await showDialog<_CreateCardDraft>(
               context: context,
-              builder: (_) =>
-                  _CreateCardTypeDialog(defaultWeekdays: defaultWeekdays),
+              builder: (_) => _CreateCardTypeDialog(
+                defaultWeekdays: defaultWeekdays,
+                occupiedTypes: {
+                  for (final card in cards) card.type.toLowerCase(),
+                },
+              ),
             );
             if (draft == null) return;
             final type = draft.type.trim().toLowerCase();
             if (type.isEmpty) return;
-            final duplicate = cards.any(
-              (card) => card.type.toLowerCase() == type,
-            );
-            if (duplicate) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Ya existe ese tipo de tarjeta en este método',
-                    ),
-                  ),
-                );
-              }
+            if (cards.any((card) => card.type.toLowerCase() == type)) {
               return;
             }
             if (draft.installments.any((item) => item.quantity <= 0)) {
@@ -739,9 +712,13 @@ class _InstallmentDraft {
 }
 
 class _CreateCardTypeDialog extends StatefulWidget {
-  const _CreateCardTypeDialog({required this.defaultWeekdays});
+  const _CreateCardTypeDialog({
+    required this.defaultWeekdays,
+    this.occupiedTypes = const {},
+  });
 
   final List<int> defaultWeekdays;
+  final Set<String> occupiedTypes;
 
   @override
   State<_CreateCardTypeDialog> createState() => _CreateCardTypeDialogState();
@@ -755,6 +732,7 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
   PaymentAdjustmentKind _adjustmentKind = PaymentAdjustmentKind.discount;
   late List<int> _weekdays;
   bool _includeInstallment = true;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -772,11 +750,27 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
   }
 
   void _submit() {
+    final type = _typeController.text.trim().toLowerCase();
+    if (type.isEmpty) {
+      setState(() => _errorMessage = 'Ingresá el tipo de tarjeta');
+      return;
+    }
+    if (widget.occupiedTypes.contains(type)) {
+      setState(
+        () => _errorMessage = 'Ya existe ese tipo de tarjeta en este método',
+      );
+      return;
+    }
     final installments = <PaymentInstallmentAdmin>[];
     if (_includeInstallment) {
+      final quantity = int.tryParse(_quantityController.text.trim()) ?? 0;
+      if (quantity <= 0) {
+        setState(() => _errorMessage = 'Ingresá una cantidad de cuotas válida');
+        return;
+      }
       installments.add(
         PaymentInstallmentAdmin(
-          quantity: int.tryParse(_quantityController.text.trim()) ?? 0,
+          quantity: quantity,
           discount: _adjustmentKind.applyTo(
             parseAbsolutePercent(_discountController.text) ?? 0,
           ),
@@ -786,7 +780,7 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
     }
     Navigator.of(context).pop(
       _CreateCardDraft(
-        type: _typeController.text.trim(),
+        type: type,
         description: _descriptionController.text.trim().isEmpty
             ? null
             : _descriptionController.text.trim(),
@@ -808,6 +802,10 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_errorMessage != null) ...[
+              SettingsErrorBanner(message: _errorMessage!),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: _typeController,
               decoration: const InputDecoration(
@@ -832,7 +830,7 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
               onChanged: (value) {
                 setState(() => _includeInstallment = value ?? false);
               },
-              title: const Text('Agregar una cuota inicial'),
+              title: const Text('Agregar una cuota'),
               controlAffinity: ListTileControlAffinity.leading,
             ),
             if (_includeInstallment) ...[
@@ -883,9 +881,13 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
 }
 
 class _EditCardTypeDialog extends StatefulWidget {
-  const _EditCardTypeDialog({required this.card});
+  const _EditCardTypeDialog({
+    required this.card,
+    this.occupiedTypes = const {},
+  });
 
   final PaymentCardTypeAdmin card;
+  final Set<String> occupiedTypes;
 
   @override
   State<_EditCardTypeDialog> createState() => _EditCardTypeDialogState();
@@ -894,6 +896,7 @@ class _EditCardTypeDialog extends StatefulWidget {
 class _EditCardTypeDialogState extends State<_EditCardTypeDialog> {
   late final TextEditingController _typeController;
   late final TextEditingController _descriptionController;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -924,6 +927,10 @@ class _EditCardTypeDialogState extends State<_EditCardTypeDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_errorMessage != null) ...[
+              SettingsErrorBanner(message: _errorMessage!),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: _typeController,
               decoration: const InputDecoration(
@@ -955,9 +962,21 @@ class _EditCardTypeDialogState extends State<_EditCardTypeDialog> {
             foregroundColor: Colors.white,
           ),
           onPressed: () {
+            final type = _typeController.text.trim().toLowerCase();
+            if (type.isEmpty) {
+              setState(() => _errorMessage = 'Ingresá el tipo de tarjeta');
+              return;
+            }
+            if (widget.occupiedTypes.contains(type)) {
+              setState(
+                () => _errorMessage =
+                    'Ya existe ese tipo de tarjeta en este método',
+              );
+              return;
+            }
             Navigator.of(context).pop(
               _EditCardDraft(
-                type: _typeController.text.trim(),
+                type: type,
                 description: _descriptionController.text.trim(),
               ),
             );
@@ -973,10 +992,12 @@ class _InstallmentFormDialog extends StatefulWidget {
   const _InstallmentFormDialog({
     this.installment,
     required this.defaultWeekdays,
+    this.occupiedQuantities = const {},
   });
 
   final PaymentInstallmentAdmin? installment;
   final List<int> defaultWeekdays;
+  final Set<int> occupiedQuantities;
 
   @override
   State<_InstallmentFormDialog> createState() => _InstallmentFormDialogState();
@@ -987,6 +1008,7 @@ class _InstallmentFormDialogState extends State<_InstallmentFormDialog> {
   late final TextEditingController _discountController;
   late PaymentAdjustmentKind _adjustmentKind;
   late List<int> _weekdays;
+  String? _errorMessage;
 
   bool get _isEdit => widget.installment != null;
 
@@ -1014,6 +1036,29 @@ class _InstallmentFormDialogState extends State<_InstallmentFormDialog> {
     super.dispose();
   }
 
+  void _submit() {
+    final quantity = int.tryParse(_quantityController.text.trim()) ?? 0;
+    if (quantity <= 0) {
+      setState(() => _errorMessage = 'Ingresá una cantidad de cuotas válida');
+      return;
+    }
+    if (widget.occupiedQuantities.contains(quantity)) {
+      setState(
+        () => _errorMessage = 'Esa cantidad de cuotas ya existe en la tarjeta',
+      );
+      return;
+    }
+    Navigator.of(context).pop(
+      _InstallmentDraft(
+        quantity: quantity,
+        discount: _adjustmentKind.applyTo(
+          parseAbsolutePercent(_discountController.text) ?? 0,
+        ),
+        weekdays: List<int>.from(_weekdays),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
@@ -1027,6 +1072,10 @@ class _InstallmentFormDialogState extends State<_InstallmentFormDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_errorMessage != null) ...[
+              SettingsErrorBanner(message: _errorMessage!),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: _quantityController,
               keyboardType: TextInputType.number,
@@ -1064,17 +1113,7 @@ class _InstallmentFormDialogState extends State<_InstallmentFormDialog> {
             backgroundColor: AppColors.primary,
             foregroundColor: Colors.white,
           ),
-          onPressed: () {
-            Navigator.of(context).pop(
-              _InstallmentDraft(
-                quantity: int.tryParse(_quantityController.text.trim()) ?? 0,
-                discount: _adjustmentKind.applyTo(
-                  parseAbsolutePercent(_discountController.text) ?? 0,
-                ),
-                weekdays: List<int>.from(_weekdays),
-              ),
-            );
-          },
+          onPressed: _submit,
           child: Text(_isEdit ? 'Aplicar' : 'Agregar'),
         ),
       ],

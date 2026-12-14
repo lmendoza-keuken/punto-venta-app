@@ -117,6 +117,26 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
 
     /// Solo débito/crédito: marcas + cuotas con % propio.
     @JsonKey(name: 'card_types') List<PaymentCardTypeModel>? cardTypes,
+
+    /// `S` tarjeta, `N` no. Settings muestra admin de marcas/cuotas si es S.
+    @JsonKey(
+      name: 'is_card',
+      includeIfNull: false,
+      readValue: _readIsCard,
+      fromJson: isCardFromApi,
+      toJson: isCardToApi,
+    )
+    bool? isCard,
+
+    /// Habilitado para cobro. `false` lo oculta en confirmación.
+    @JsonKey(
+      name: 'is_enabled',
+      includeIfNull: false,
+      readValue: _readIsEnabled,
+      fromJson: isEnabledFromApi,
+      toJson: isEnabledToApi,
+    )
+    bool? isEnabled,
   }) = _PaymentMethodModel;
 
   factory PaymentMethodModel.fromJson(Map<String, dynamic> json) =>
@@ -133,6 +153,8 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
       discountEnabledWeekdays: pm.discountEnabledWeekdays,
       discountMode: pm.adjustmentDisplayMode,
       cardTypes: pm.cardTypes?.map(PaymentCardTypeModel.fromEntity).toList(),
+      isCard: pm.isCard,
+      isEnabled: pm.isEnabled,
     );
   }
 
@@ -151,12 +173,43 @@ abstract class PaymentMethodModel with _$PaymentMethodModel {
       discountEnabledWeekdays: discountEnabledWeekdays,
       adjustmentDisplayMode: discountMode,
       cardTypes: cardTypes?.map((e) => e.toEntity()).toList(),
+      isCard: isCard,
+      isEnabled: isEnabled ?? true,
     );
   }
 }
 
 Object? _readDiscountMode(Map<dynamic, dynamic> json, String key) =>
     json['discount_mode'] ?? json['discountMode'];
+
+Object? _readIsCard(Map<dynamic, dynamic> json, String key) =>
+    json['is_card'] ?? json['isCard'];
+
+/// GET catálogo → bool. `S`/`N` (también bool/1/0). `null` si no vino.
+bool? isCardFromApi(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  final value = raw.toString().trim().toUpperCase();
+  if (value.isEmpty) return null;
+  if (value == 'S' || value == 'Y' || value == 'TRUE' || value == '1') {
+    return true;
+  }
+  if (value == 'N' || value == 'FALSE' || value == '0') {
+    return false;
+  }
+  return null;
+}
+
+String? isCardToApi(bool? value) {
+  if (value == null) return null;
+  return value ? 'S' : 'N';
+}
+
+Object? _readIsEnabled(Map<dynamic, dynamic> json, String key) =>
+    json['is_enabled'] ?? json['isEnabled'];
+
+bool? isEnabledToApi(bool? value) => value;
 
 /// Mientras el backend no envíe `qr_type`, se infiere por descripción.
 QrType? _inferQrType(String? description, String? shortDescription) {

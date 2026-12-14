@@ -95,4 +95,73 @@ void main() {
 
     expect(cash.adjustmentDisplayMode, PaymentAdjustmentDisplayMode.itemLevel);
   });
+
+  test('GET payment_methods parses is_card S and N', () {
+    final credit = PaymentMethodModel.fromJson({
+      'id': 2,
+      'description': 'Tarjetas de Credito',
+      'short_description': 'TARJETA',
+      'deleted_at': null,
+      'is_card': 'S',
+      'discount': 0.0,
+      'discount_mode': 'footer',
+      'discount_enabled_weekdays': [],
+    }).toEntity();
+
+    expect(credit.isCard, isTrue);
+    expect(credit.showsCardTypesAdmin, isTrue);
+
+    final cash = PaymentMethodModel.fromJson({
+      'id': 1,
+      'description': 'Pagos en Efectivo',
+      'short_description': 'EFECTIVO',
+      'deleted_at': null,
+      'is_card': 'N',
+    }).toEntity();
+
+    expect(cash.isCard, isFalse);
+    expect(cash.showsCardTypesAdmin, isFalse);
+  });
+
+  test('GET payment_methods parses is_enabled and deleted_at', () {
+    final enabled = PaymentMethodModel.fromJson({
+      'id': 1,
+      'description': 'Pagos en Efectivo',
+      'short_description': 'EFECTIVO',
+      'deleted_at': null,
+      'is_enabled': true,
+    }).toEntity();
+    expect(enabled.isEnabled, isTrue);
+    expect(enabled.isDeleted, isFalse);
+    expect(enabled.isAvailableForCheckout, isTrue);
+
+    final disabled = PaymentMethodModel.fromJson({
+      'id': 1,
+      'description': 'Pagos en Efectivo',
+      'short_description': 'EFECTIVO',
+      'deleted_at': null,
+      'isEnabled': false,
+    }).toEntity();
+    expect(disabled.isEnabled, isFalse);
+    expect(disabled.isAvailableForCheckout, isFalse);
+
+    final deleted = PaymentMethodModel.fromJson({
+      'id': 3,
+      'description': 'Debito',
+      'short_description': 'T.DEBITO',
+      'deleted_at': '2026-01-01T00:00:00',
+      'is_enabled': true,
+    }).toEntity();
+    expect(deleted.isDeleted, isTrue);
+    expect(deleted.isEnabled, isTrue);
+    expect(deleted.isAvailableForCheckout, isFalse);
+
+    final omitted = PaymentMethodModel.fromJson({
+      'id': 1,
+      'description': 'Pagos en Efectivo',
+      'short_description': 'EFECTIVO',
+      'deleted_at': null,
+    }).toEntity();
+    expect(omitted.isEnabled, isTrue);
+  });
 }

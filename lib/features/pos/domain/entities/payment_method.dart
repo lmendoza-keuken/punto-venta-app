@@ -139,6 +139,12 @@ class PaymentMethod {
   /// Días [DateTime.weekday] en que aplica el % (null = todos).
   final List<int>? discountEnabledWeekdays;
 
+  /// `is_card` del catálogo: `true` = S, `false` = N. `null` = GET viejo.
+  final bool? isCard;
+
+  /// `is_enabled` del catálogo / config. Default `true` si el GET no lo trae.
+  final bool isEnabled;
+
   const PaymentMethod({
     required this.id,
     required this.description,
@@ -154,9 +160,20 @@ class PaymentMethod {
     this.selectedInstallment,
     this.adjustmentDisplayMode,
     this.discountEnabledWeekdays,
+    this.isCard,
+    this.isEnabled = true,
   });
 
   bool get hasCardTypes => cardTypes != null && cardTypes!.isNotEmpty;
+
+  /// `deleted_at` con valor: dado de baja. Pesa más que [isEnabled].
+  bool get isDeleted => deleteAt.trim().isNotEmpty;
+
+  /// Confirmación: no listar bajas ni deshabilitados.
+  bool get isAvailableForCheckout => !isDeleted && isEnabled;
+
+  /// Settings: tarjetas/cuotas si `is_card` es S. Sin el campo, se muestra.
+  bool get showsCardTypesAdmin => isCard ?? true;
 
   /// Subtítulo UI: "Visa · 3 cuotas" o shortDescription.
   String get selectionLabel {
@@ -227,6 +244,8 @@ class PaymentMethod {
     bool clearCardSelection = false,
     PaymentAdjustmentDisplayMode? adjustmentDisplayMode,
     List<int>? discountEnabledWeekdays,
+    bool? isCard,
+    bool? isEnabled,
   }) {
     return PaymentMethod(
       id: id ?? this.id,
@@ -251,8 +270,22 @@ class PaymentMethod {
           adjustmentDisplayMode ?? this.adjustmentDisplayMode,
       discountEnabledWeekdays:
           discountEnabledWeekdays ?? this.discountEnabledWeekdays,
+      isCard: isCard ?? this.isCard,
+      isEnabled: isEnabled ?? this.isEnabled,
     );
   }
+}
+
+/// GET → bool. Acepta bool, 1/0 y `true`/`false`. `null` si no vino.
+bool? isEnabledFromApi(dynamic raw) {
+  if (raw == null) return null;
+  if (raw is bool) return raw;
+  if (raw is num) return raw != 0;
+  final value = raw.toString().trim().toLowerCase();
+  if (value.isEmpty) return null;
+  if (value == 'true' || value == '1' || value == 's') return true;
+  if (value == 'false' || value == '0' || value == 'n') return false;
+  return null;
 }
 
 /// Reconstruye marca/cuotas del ticket o payload para imprimir/reimprimir.

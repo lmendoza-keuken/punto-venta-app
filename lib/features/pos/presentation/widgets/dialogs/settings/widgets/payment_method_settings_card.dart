@@ -12,6 +12,7 @@ import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settin
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_local_config_section.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_ticket_section.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/payment_method_weekdays_section.dart';
+import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/settings_switch.dart';
 
 class PaymentMethodSettingsCard extends StatefulWidget {
   const PaymentMethodSettingsCard({
@@ -29,6 +30,8 @@ class PaymentMethodSettingsCard extends StatefulWidget {
     required this.onAdjustmentKindChanged,
     required this.cardTypes,
     required this.onCardTypesChanged,
+    this.isMethodEnabled = true,
+    this.onEnabledChanged,
     this.enabled = true,
     this.initiallyExpanded = false,
   });
@@ -46,6 +49,8 @@ class PaymentMethodSettingsCard extends StatefulWidget {
   final ValueChanged<PaymentAdjustmentKind> onAdjustmentKindChanged;
   final List<PaymentCardTypeAdmin> cardTypes;
   final ValueChanged<List<PaymentCardTypeAdmin>> onCardTypesChanged;
+  final bool isMethodEnabled;
+  final ValueChanged<bool>? onEnabledChanged;
   final bool enabled;
   final bool initiallyExpanded;
 
@@ -83,17 +88,28 @@ class _PaymentMethodSettingsCardState extends State<PaymentMethodSettingsCard> {
   @override
   Widget build(BuildContext context) {
     final expandedFill = AppColors.primary.withValues(alpha: 0.03);
+    final isDeleted = widget.paymentMethod.isDeleted;
+    final canToggle = widget.enabled && !isDeleted;
+    final formEnabled = widget.enabled && !isDeleted;
+    final muted = Colors.grey.shade600;
+    final showCardTypes = widget.paymentMethod.showsCardTypesAdmin;
+    final hideMethodAdjustment =
+        showCardTypes && adminCardsHaveInstallments(_cardTypes);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       elevation: 0,
-      color: _expanded ? expandedFill : Colors.white,
+      color: isDeleted
+          ? Colors.grey.shade200
+          : (_expanded ? expandedFill : Colors.white),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
         side: BorderSide(
-          color: _expanded
-              ? AppColors.primary.withValues(alpha: 0.45)
-              : Colors.grey.shade200,
-          width: _expanded ? 1.5 : 1,
+          color: isDeleted
+              ? Colors.grey.shade400
+              : (_expanded
+                    ? AppColors.primary.withValues(alpha: 0.45)
+                    : Colors.grey.shade200),
+          width: _expanded && !isDeleted ? 1.5 : 1,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -111,32 +127,57 @@ class _PaymentMethodSettingsCardState extends State<PaymentMethodSettingsCard> {
           tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           childrenPadding: EdgeInsets.zero,
           leading: CircleAvatar(
-            backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+            backgroundColor: isDeleted
+                ? Colors.grey.shade300
+                : AppColors.primary.withValues(alpha: 0.1),
             child: Icon(
               getPaymentMethodIcon(
                 widget.paymentMethod.description,
                 widget.paymentMethod.shortDescription,
               ),
-              color: AppColors.primary,
+              color: isDeleted ? muted : AppColors.primary,
             ),
           ),
           title: Text(
             widget.paymentMethod.shortDescription,
-            style: const TextStyle(fontWeight: FontWeight.bold),
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: isDeleted ? muted : null,
+            ),
           ),
-          subtitle: Text(
-            widget.paymentMethod.description,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          subtitle: isDeleted
+              ? Text(
+                  '${widget.paymentMethod.description} · Dado de baja',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: muted),
+                )
+              : Text(
+                  widget.paymentMethod.description,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SettingsSwitch(
+                value: isDeleted ? false : widget.isMethodEnabled,
+                onChanged: canToggle ? widget.onEnabledChanged : null,
+              ),
+              Icon(
+                _expanded ? Icons.expand_less : Icons.expand_more,
+                color: isDeleted ? muted : Colors.grey.shade700,
+              ),
+            ],
           ),
           children: _bodyBuilt
               ? [
-                  if (!adminCardsHaveInstallments(_cardTypes)) ...[
+                  if (!hideMethodAdjustment) ...[
                     PaymentMethodLocalConfigSection(
                       discountController: widget.discountController,
                       adjustmentKind: widget.adjustmentKind,
                       onAdjustmentKindChanged: widget.onAdjustmentKindChanged,
-                      enabled: widget.enabled,
+                      enabled: formEnabled,
                     ),
                     Divider(
                       height: 0.2,
@@ -144,30 +185,32 @@ class _PaymentMethodSettingsCardState extends State<PaymentMethodSettingsCard> {
                       thickness: 0.2,
                     ),
                   ],
-                  PaymentMethodCardTypesAdminSection(
-                    paymentMethodId: widget.paymentMethod.id,
-                    cards: _cardTypes,
-                    defaultWeekdays: defaultInstallmentWeekdays(
-                      widget.enabledWeekdays,
+                  if (showCardTypes) ...[
+                    PaymentMethodCardTypesAdminSection(
+                      paymentMethodId: widget.paymentMethod.id,
+                      cards: _cardTypes,
+                      defaultWeekdays: defaultInstallmentWeekdays(
+                        widget.enabledWeekdays,
+                      ),
+                      onChanged: (cards) {
+                        setState(() => _cardTypes = cards);
+                        widget.onCardTypesChanged(cards);
+                      },
+                      enabled: formEnabled,
                     ),
-                    onChanged: (cards) {
-                      setState(() => _cardTypes = cards);
-                      widget.onCardTypesChanged(cards);
-                    },
-                    enabled: widget.enabled,
-                  ),
-                  Divider(
-                    height: 0.2,
-                    color: Colors.grey.shade300,
-                    thickness: 0.2,
-                  ),
+                    Divider(
+                      height: 0.2,
+                      color: Colors.grey.shade300,
+                      thickness: 0.2,
+                    ),
+                  ],
                   PaymentMethodBranchesSection(
                     branches: widget.branches,
                     selectedBranchIds: widget.selectedBranchIds,
-                    enabled: widget.enabled,
+                    enabled: formEnabled,
                     onChanged: widget.onBranchesChanged,
                   ),
-                  if (!adminCardsHaveInstallments(_cardTypes)) ...[
+                  if (!hideMethodAdjustment) ...[
                     Divider(
                       height: 0.2,
                       color: Colors.grey.shade300,
@@ -175,7 +218,7 @@ class _PaymentMethodSettingsCardState extends State<PaymentMethodSettingsCard> {
                     ),
                     PaymentMethodWeekdaysSection(
                       enabledWeekdays: widget.enabledWeekdays,
-                      enabled: widget.enabled,
+                      enabled: formEnabled,
                       onChanged: widget.onWeekdaysChanged,
                     ),
                   ],
@@ -186,7 +229,7 @@ class _PaymentMethodSettingsCardState extends State<PaymentMethodSettingsCard> {
                   ),
                   PaymentMethodTicketSection(
                     displayMode: widget.displayMode,
-                    enabled: widget.enabled,
+                    enabled: formEnabled,
                     onChanged: widget.onDisplayModeChanged,
                   ),
                 ]

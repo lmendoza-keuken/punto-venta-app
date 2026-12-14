@@ -91,6 +91,7 @@ class PaymentMethodsBloc
           adjustmentDisplayMode: mode,
           discountEnabledWeekdays: List<int>.from(days),
           discount: pm.discount ?? configDiscount,
+          isEnabled: configByMethod[pm.id]?.isEnabled ?? pm.isEnabled,
         ),
       );
     }
@@ -122,11 +123,14 @@ class PaymentMethodsBloc
     emit(PaymentMethodsLoading());
     try {
       final allPaymentMethods = await fetchPaymentMethods();
-      final paymentMethods = await _withDisplayModes(
+      final stampedMethods = await _withDisplayModes(
         applyPaymentMethodDiscountMock(
-          allPaymentMethods.where((pm) => pm.deleteAt.isEmpty).toList(),
+          allPaymentMethods.where((pm) => !pm.isDeleted).toList(),
         ),
       );
+      final paymentMethods = stampedMethods
+          .where((pm) => pm.isAvailableForCheckout)
+          .toList();
 
       var selectedPaymentMethod = currentSelectedPaymentMethod;
       if ((selectedPaymentMethod == null ||

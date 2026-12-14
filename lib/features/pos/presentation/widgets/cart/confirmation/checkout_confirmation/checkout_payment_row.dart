@@ -63,11 +63,11 @@ class _CheckoutPaymentRowState extends State<CheckoutPaymentRow> {
     if (!mounted) return;
     final parsed = widget.amountController.text.parseFormattedDouble();
     context.read<CheckoutConfirmationCubit>().updatePaymentCollectedAmount(
-          widget.index,
-          parsed ?? 0.0,
-          widget.totalAmount,
-          fillRemainingSlots: true,
-        );
+      widget.index,
+      parsed ?? 0.0,
+      widget.totalAmount,
+      fillRemainingSlots: true,
+    );
   }
 
   @override
@@ -85,15 +85,12 @@ class _CheckoutPaymentRowState extends State<CheckoutPaymentRow> {
       showDeleteButton: showDeleteButton,
       onChangeMethod: () => _onChangeMethod(context),
       onDelete: () {
-        confirmationCubit.removePaymentMethod(
-          widget.index,
-          widget.totalAmount,
-        );
+        confirmationCubit.removePaymentMethod(widget.index, widget.totalAmount);
         final nextPayments = confirmationCubit.state.selectedPayments;
         if (nextPayments.length == 1) {
-          context
-              .read<PaymentMethodsBloc>()
-              .add(SelectPaymentMethodEvent(nextPayments[0]));
+          context.read<PaymentMethodsBloc>().add(
+            SelectPaymentMethodEvent(nextPayments[0]),
+          );
         }
       },
       onCollectedChanged: (_) {
@@ -120,7 +117,9 @@ class _CheckoutPaymentRowState extends State<CheckoutPaymentRow> {
 
     showChangePaymentMethodDialog(
       context: context,
-      allMethods: pmState.paymentMethods,
+      allMethods: pmState.paymentMethods
+          .where((pm) => pm.isAvailableForCheckout)
+          .toList(),
       selectedPayments: confirmationCubit.state.selectedPayments,
       replaceIndex: widget.index,
       getPaymentMethodIcon: getPaymentMethodIcon,
