@@ -234,6 +234,9 @@ class CompletedOrderModel {
 
 PaymentMethod? _paymentMethodFromJson(Map<String, dynamic>? json) {
   if (json == null) return null;
+  final detailsMap = json['details'] is Map
+      ? Map<String, dynamic>.from(json['details'] as Map)
+      : null;
   return PaymentMethod(
     id: json['id'] as int,
     description: json['description'] as String,
@@ -243,16 +246,14 @@ PaymentMethod? _paymentMethodFromJson(Map<String, dynamic>? json) {
     receivedAmount: json['received_amount'] != null
         ? (json['received_amount'] as num).toDouble()
         : null,
-    details: json['details'] != null
-        ? PaymentMethodDetails.fromJson(json['details'] as Map<String, dynamic>)
+    details: detailsMap != null
+        ? PaymentMethodDetails.fromJson(detailsMap)
         : null,
-    discount: json['discount'] != null
-        ? (json['discount'] as num).toDouble()
-        : null,
+    discount: _discountFromPaymentMethodJson(json, detailsMap),
     adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
-      json['discount_mode'] as String?,
+      _discountModeFromPaymentMethodJson(json, detailsMap),
     ),
-  ).withRestoredCardSelection(json);
+  ).withRestoredCardSelection(json, detailsMap);
 }
 
 Map<String, dynamic>? _paymentMethodToJson(PaymentMethod? paymentMethod) {
@@ -279,33 +280,52 @@ Map<String, dynamic>? _paymentMethodToJson(PaymentMethod? paymentMethod) {
 
 List<PaymentMethod>? _paymentMethodsFromJson(List<dynamic>? json) {
   if (json == null) return null;
-  return json
-      .map(
-        (item) => PaymentMethod(
-          id: item['id'] as int,
-          description: item['description'] as String,
-          shortDescription: item['short_description'] as String,
-          deleteAt: item['delete_at'] as String,
-          amount: item['amount'] != null
-              ? (item['amount'] as num).toDouble()
-              : null,
-          receivedAmount: item['received_amount'] != null
-              ? (item['received_amount'] as num).toDouble()
-              : null,
-          details: item['details'] != null
-              ? PaymentMethodDetails.fromJson(
-                  item['details'] as Map<String, dynamic>,
-                )
-              : null,
-          discount: item['discount'] != null
-              ? (item['discount'] as num).toDouble()
-              : null,
-          adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
-            item['discount_mode'] as String?,
-          ),
-        ).withRestoredCardSelection(Map<String, dynamic>.from(item as Map)),
-      )
-      .toList();
+  return json.map((raw) {
+    final item = Map<String, dynamic>.from(raw as Map);
+    final detailsMap = item['details'] is Map
+        ? Map<String, dynamic>.from(item['details'] as Map)
+        : null;
+    return PaymentMethod(
+      id: item['id'] as int,
+      description: item['description'] as String,
+      shortDescription: item['short_description'] as String,
+      deleteAt: item['delete_at'] as String,
+      amount: item['amount'] != null
+          ? (item['amount'] as num).toDouble()
+          : null,
+      receivedAmount: item['received_amount'] != null
+          ? (item['received_amount'] as num).toDouble()
+          : null,
+      details: detailsMap != null
+          ? PaymentMethodDetails.fromJson(detailsMap)
+          : null,
+      discount: _discountFromPaymentMethodJson(item, detailsMap),
+      adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
+        _discountModeFromPaymentMethodJson(item, detailsMap),
+      ),
+    ).withRestoredCardSelection(item, detailsMap);
+  }).toList();
+}
+
+double? _discountFromPaymentMethodJson(
+  Map<String, dynamic> json,
+  Map<String, dynamic>? details,
+) {
+  final root = json['discount'];
+  if (root is num) return root.toDouble();
+  final nested = details?['discount'];
+  if (nested is num) return nested.toDouble();
+  return null;
+}
+
+/// Root legacy (`discount_mode` / `discountMode`) o `details.discountMode`.
+String? _discountModeFromPaymentMethodJson(
+  Map<String, dynamic> json,
+  Map<String, dynamic>? details,
+) {
+  final root =
+      json['discount_mode'] ?? json['discountMode'] ?? details?['discountMode'];
+  return root?.toString();
 }
 
 List<Map<String, dynamic>>? _paymentMethodsToJson(
@@ -335,9 +355,21 @@ List<Map<String, dynamic>>? _paymentMethodsToJson(
 }
 
 extension on PaymentMethod {
-  PaymentMethod withRestoredCardSelection(Map<String, dynamic> json) {
-    final cardType = (json['card_type'] ?? json['cardType'])?.toString();
-    final rawInstallments = json['installments'] ?? json['installment'];
+  PaymentMethod withRestoredCardSelection(
+    Map<String, dynamic> json, [
+    Map<String, dynamic>? details,
+  ]) {
+    final cardType =
+        (json['card_type'] ??
+                json['cardType'] ??
+                details?['card_type'] ??
+                details?['cardType'])
+            ?.toString();
+    final rawInstallments =
+        json['installments'] ??
+        json['installment'] ??
+        details?['installments'] ??
+        details?['installment'];
     final installments = rawInstallments is num
         ? rawInstallments.toInt()
         : int.tryParse(rawInstallments?.toString() ?? '');

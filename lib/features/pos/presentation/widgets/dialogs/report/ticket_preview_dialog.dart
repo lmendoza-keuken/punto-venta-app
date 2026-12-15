@@ -21,9 +21,11 @@ import 'package:punto_venta_app/features/pos/presentation/bloc/printer/printer_s
 import 'package:punto_venta_app/features/pos/presentation/bloc/reports/reports_bloc.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/reports/reports_event.dart';
 import 'package:punto_venta_app/features/pos/presentation/bloc/reports/reports_state.dart';
+import 'package:punto_venta_app/features/pos/domain/usecases/apply_payment_method_discount_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_return_reasons_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/fetch_returns_usecase.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/mercado_pago_qr_utils.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/report/mp_refund_failure_dialog.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/report/mp_refund_mode_dialog.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/report/print_type_dialog.dart';
@@ -951,6 +953,7 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
               padding: EdgeInsets.symmetric(vertical: 8),
               child: Divider(color: Colors.black, thickness: 2),
             ),
+            ..._buildPreviewFooterAdjustmentLines(),
             if (widget.ticket.receivedAmount != null) ...[
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1087,6 +1090,23 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
               )
               .toList();
 
+    final methods =
+        ticket.paymentMethods ??
+        (ticket.paymentMethod != null ? [ticket.paymentMethod!] : const []);
+    final baseTotalForShare =
+        ticket.baseTotal ?? _printJob?.effectiveBaseTotal ?? ticket.total;
+    final itemLevelAdjustments = <({double delta, double percent})>[];
+    for (final pm in methods) {
+      final mode =
+          pm.adjustmentDisplayMode ?? kDefaultPaymentAdjustmentDisplayMode;
+      if (mode != PaymentAdjustmentDisplayMode.itemLevel) continue;
+      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(
+        pm,
+      );
+      if (delta == 0) continue;
+      itemLevelAdjustments.add((delta: delta, percent: pm.discount ?? 0));
+    }
+
     return entries.map((entry) {
       final item = entry.item;
       final isAdd = entry.type == CartActionType.add;
@@ -1107,6 +1127,48 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
       final qtyLabel = isWeighted
           ? '$sign${(item.weightKg ?? 0.0).toStringAsFixed(3)} kg'
           : '$sign${item.quantity}';
+
+      final adjustmentRows = <Widget>[];
+      if (isAdd &&
+          baseTotalForShare > 0 &&
+          itemLevelAdjustments.isNotEmpty) {
+        final lineBase = isWeighted
+            ? displayPrice * (item.weightKg ?? 0.0)
+            : displayPrice * item.quantity;
+        for (final adj in itemLevelAdjustments) {
+          final lineAdj =
+              ApplyPaymentMethodDiscountUseCase.lineAdjustmentAmount(
+                lineBase: lineBase,
+                baseTotal: baseTotalForShare,
+                netAdjustment: adj.delta,
+              );
+          if (lineAdj <= 0) continue;
+          final isSurcharge = adj.delta > 0;
+          final pctLabel = _formatAdjustmentPercent(adj.percent);
+          adjustmentRows.add(
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    isSurcharge
+                        ? '  Recargo $pctLabel%'
+                        : '  Descuento $pctLabel%',
+                    style: TextStyle(fontSize: 12, color: color),
+                  ),
+                  Text(
+                    isSurcharge
+                        ? '+${lineAdj.formatToCurrency()}'
+                        : '-${lineAdj.formatToCurrency()}',
+                    style: TextStyle(fontSize: 12, color: color),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
+      }
 
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
@@ -1130,9 +1192,59 @@ class _TicketPreviewContentState extends State<_TicketPreviewContent> {
                 ),
               ],
             ),
+            ...adjustmentRows,
           ],
         ),
       );
     }).toList();
+  }
+
+  List<Widget> _buildPreviewFooterAdjustmentLines() {
+    final ticket = _recalculatedTicket ?? widget.ticket;
+    final methods =
+        ticket.paymentMethods ??
+        (ticket.paymentMethod != null ? [ticket.paymentMethod!] : const []);
+    final lines = <Widget>[];
+
+    for (final pm in methods) {
+      final mode =
+          pm.adjustmentDisplayMode ?? kDefaultPaymentAdjustmentDisplayMode;
+      if (mode != PaymentAdjustmentDisplayMode.footer) continue;
+      final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(
+        pm,
+      );
+      if (delta == 0) continue;
+      final isSurcharge = delta > 0;
+      final pctLabel = _formatAdjustmentPercent(pm.discount ?? 0);
+      lines.add(
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isSurcharge
+                  ? 'Recargo ${pm.shortDescription} $pctLabel%:'
+                  : 'Descuento ${pm.shortDescription} $pctLabel%:',
+            ),
+            Text(
+              isSurcharge
+                  ? '+${delta.abs().formatToCurrency()}'
+                  : '-${delta.abs().formatToCurrency()}',
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (lines.isEmpty) return const [];
+    return [...lines, const SizedBox(height: 8)];
+  }
+
+  String _formatAdjustmentPercent(double signedPercent) {
+    final abs = signedPercent.abs();
+    if (abs == abs.roundToDouble()) return abs.toStringAsFixed(0);
+    return abs
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
   }
 }

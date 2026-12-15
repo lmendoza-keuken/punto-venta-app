@@ -457,7 +457,8 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
             deleteAt: '',
           );
 
-      final remoteOrderId = reqPm.details?.orderId;
+      final d = reqPm.details;
+      final remoteOrderId = d?.orderId;
       final cachedOrderId = kPvsQrMockEnabled && reqPm.id != null
           ? cachedQrOrderIds[reqPm.id!]
           : null;
@@ -466,8 +467,12 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
           ? remoteOrderId
           : cachedOrderId;
 
-      final hasDetails =
-          reqPm.details != null ||
+      final hasBankOrQrDetails =
+          (d?.accountOwner?.isNotEmpty ?? false) ||
+          (d?.bankId?.isNotEmpty ?? false) ||
+          (d?.checkNumber?.isNotEmpty ?? false) ||
+          (d?.transferId?.isNotEmpty ?? false) ||
+          (d?.verificationId?.isNotEmpty ?? false) ||
           (resolvedOrderId != null && resolvedOrderId.isNotEmpty);
 
       final withCard = restorePaymentMethodCardSelection(
@@ -482,13 +487,13 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
         adjustmentDisplayMode: PaymentAdjustmentDisplayModeX.fromStorage(
           reqPm.discountMode,
         ),
-        details: hasDetails
+        details: hasBankOrQrDetails
             ? PaymentMethodDetails(
-                accountOwner: reqPm.details?.accountOwner,
-                bankId: reqPm.details?.bankId,
-                checkNumber: reqPm.details?.checkNumber,
-                transferId: reqPm.details?.transferId,
-                verificationId: reqPm.details?.verificationId,
+                accountOwner: d?.accountOwner,
+                bankId: d?.bankId,
+                checkNumber: d?.checkNumber,
+                transferId: d?.transferId,
+                verificationId: d?.verificationId,
                 orderId: resolvedOrderId,
               )
             : null,
@@ -505,7 +510,7 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
         'ORD-${DateTime.parse(ticket.timestamp).millisecondsSinceEpoch}';
 
     // Restaura ajuste de medios para reimprimir igual que el ticket original.
-    final netDiscountPct = ticket.discount;
+    final netDiscountPct = _resolveNetDiscountPercent(ticket);
     final resolvedBaseTotal = netDiscountPct.abs() < 0.0001
         ? ticket.total
         : ApplyPaymentMethodDiscountUseCase.baseFromAdjusted(
@@ -517,8 +522,9 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
     );
     String? modeRaw;
     for (final pm in ticket.paymentMethods) {
-      if (pm.discountMode != null && pm.discountMode!.trim().isNotEmpty) {
-        modeRaw = pm.discountMode;
+      final mode = pm.discountMode;
+      if (mode != null && mode.trim().isNotEmpty) {
+        modeRaw = mode;
         break;
       }
     }
@@ -634,5 +640,14 @@ class CompletedOrdersRepositoryImpl implements CompletedOrdersRepository {
       weightKg: weightKg,
       pricePerKg: isWeighted ? priceForPrint * (weightKg ?? 0.0) : null,
     );
+  }
+
+  static double _resolveNetDiscountPercent(InvoicePayload ticket) {
+    if (ticket.discount.abs() >= 0.0001) return ticket.discount;
+    for (final item in ticket.logItems) {
+      final d = (item['discount'] as num?)?.toDouble();
+      if (d != null && d.abs() >= 0.0001) return d;
+    }
+    return 0.0;
   }
 }

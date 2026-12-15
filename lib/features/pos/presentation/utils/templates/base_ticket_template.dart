@@ -257,6 +257,15 @@ abstract class BaseTicketTemplate {
   PaymentAdjustmentDisplayMode _modeFor(PaymentMethod pm) =>
       pm.adjustmentDisplayMode ?? kDefaultPaymentAdjustmentDisplayMode;
 
+  String _formatAdjustmentPercent(double signedPercent) {
+    final abs = signedPercent.abs();
+    if (abs == abs.roundToDouble()) return abs.toStringAsFixed(0);
+    return abs
+        .toStringAsFixed(2)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+  }
+
   /// Construye la sección de ítems a partir del log de altas/bajas.
   ///
   /// Cada medio aplica **su** modo a la vez:
@@ -272,7 +281,7 @@ abstract class BaseTicketTemplate {
     final baseTotalForShare = printJob.effectiveBaseTotal;
 
     var inlineNet = 0.0;
-    final itemLevelDeltas = <double>[];
+    final itemLevelAdjustments = <({double delta, double percent})>[];
     for (final pm in methods) {
       final delta = ApplyPaymentMethodDiscountUseCase.paymentAdjustmentDelta(
         pm,
@@ -282,7 +291,10 @@ abstract class BaseTicketTemplate {
         case PaymentAdjustmentDisplayMode.itemInline:
           inlineNet += delta;
         case PaymentAdjustmentDisplayMode.itemLevel:
-          itemLevelDeltas.add(delta);
+          itemLevelAdjustments.add((
+            delta: delta,
+            percent: pm.discount ?? 0,
+          ));
         case PaymentAdjustmentDisplayMode.footer:
           break;
       }
@@ -335,7 +347,9 @@ abstract class BaseTicketTemplate {
       final qtyPriceLabel = '  $qtyLabel x ${displayPrice.formatToCurrency()}';
       commands.add(TicketCommand.lineWithValue(qtyPriceLabel, totalLabel));
 
-      if (isAdd && baseTotalForShare > 0 && itemLevelDeltas.isNotEmpty) {
+      if (isAdd &&
+          baseTotalForShare > 0 &&
+          itemLevelAdjustments.isNotEmpty) {
         final lineBasePrice = getDisplayUnitPrice(
           item,
           basePrice,
@@ -344,18 +358,19 @@ abstract class BaseTicketTemplate {
         final lineBase = isWeighted
             ? lineBasePrice * (item.weightKg ?? 0.0)
             : lineBasePrice * item.quantity;
-        for (final pmDelta in itemLevelDeltas) {
+        for (final adj in itemLevelAdjustments) {
           final lineAdj =
               ApplyPaymentMethodDiscountUseCase.lineAdjustmentAmount(
                 lineBase: lineBase,
                 baseTotal: baseTotalForShare,
-                netAdjustment: pmDelta,
+                netAdjustment: adj.delta,
               );
           if (lineAdj <= 0) continue;
-          final isSurcharge = pmDelta > 0;
+          final isSurcharge = adj.delta > 0;
+          final pctLabel = _formatAdjustmentPercent(adj.percent);
           commands.add(
             TicketCommand.lineWithValue(
-              isSurcharge ? '  Recargo' : '  Descuento',
+              isSurcharge ? '  Recargo $pctLabel%' : '  Descuento $pctLabel%',
               isSurcharge
                   ? '+${lineAdj.formatToCurrency()}'
                   : '-${lineAdj.formatToCurrency()}',
@@ -387,10 +402,11 @@ abstract class BaseTicketTemplate {
       );
       if (delta == 0) continue;
       final isSurcharge = delta > 0;
+      final pctLabel = _formatAdjustmentPercent(pm.discount ?? 0);
       footerDeltas.add((
         label: isSurcharge
-            ? 'Recargo ${pm.shortDescription}:'
-            : 'Descuento ${pm.shortDescription}:',
+            ? 'Recargo ${pm.shortDescription} $pctLabel%:'
+            : 'Descuento ${pm.shortDescription} $pctLabel%:',
         delta: delta,
       ));
     }

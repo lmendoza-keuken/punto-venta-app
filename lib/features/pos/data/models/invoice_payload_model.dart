@@ -21,7 +21,8 @@ class InvoicePayload {
   final double total;
   final List<TaxModel> totalTax;
 
-  /// % neto de medios (mismo valor que `items[].discount`).
+  // El % neto vive en `items[].discount`; el % por medio en
+  // `paymentMethods[].details.discount`.
   final double discount;
   final List<Map<String, dynamic>> logItems;
   final String branchNumber;
@@ -82,7 +83,7 @@ class InvoicePayload {
     'branch_number': branchNumber,
     'branch_id': branchId,
     'totalTax': totalTax.map((t) => InvoicePayload._serializeTax(t)).toList(),
-    'discount': discount,
+    // 'discount': discount, // ya no se envía; usar items[].discount
     'items': logItems,
     if (cae != null) 'cae': cae,
     if (caeDueDate != null) 'cae_due_date': caeDueDate,
@@ -123,15 +124,21 @@ class InvoicePayload {
     );
   }
 
-  /// Normaliza aliases de order_id que a veces manda el back (orderId/qr_id).
+  /// Normaliza aliases y migra campos legacy de la raíz del medio → details.
   static Map<String, dynamic> _normalizePaymentMethodJson(dynamic pm) {
     final map = Map<String, dynamic>.from(pm as Map);
-    map['card_type'] ??= map['cardType'];
-    map['installments'] ??= map['installment'] ?? map['cuotas'];
-    final detailsRaw = map['details'];
-    if (detailsRaw is! Map) return map;
 
-    final details = Map<String, dynamic>.from(detailsRaw);
+    final legacyDiscount = map.remove('discount');
+    final legacyDiscountMode = map.remove('discountMode');
+    final legacyCardType = map.remove('card_type') ?? map.remove('cardType');
+    final legacyInstallments =
+        map.remove('installments') ??
+        map.remove('installment') ??
+        map.remove('cuotas');
+
+    final details = map['details'] is Map
+        ? Map<String, dynamic>.from(map['details'] as Map)
+        : <String, dynamic>{};
     final orderId =
         details['order_id'] ??
         details['orderId'] ??
@@ -140,7 +147,25 @@ class InvoicePayload {
     if (orderId != null && orderId.toString().isNotEmpty) {
       details['order_id'] = orderId.toString();
     }
-    map['details'] = details;
+    if (legacyDiscount != null) {
+      details['discount'] ??= legacyDiscount;
+    }
+    if (legacyDiscountMode != null) {
+      details['discountMode'] ??= legacyDiscountMode;
+    }
+    if (legacyCardType != null) {
+      details['card_type'] ??= legacyCardType;
+    }
+    if (legacyInstallments != null) {
+      details['installments'] ??= legacyInstallments;
+    }
+    // Aliases dentro de details.
+    details['card_type'] ??= details['cardType'];
+    details['installments'] ??=
+        details['installment'] ?? details['cuotas'];
+    if (details.isNotEmpty) {
+      map['details'] = details;
+    }
     return map;
   }
 
@@ -422,32 +447,30 @@ class InvoicePayload {
       cashier: job.cashierId,
       client: serializeClient(job.client),
       paymentMethods: methods.map((pm) {
+        final modeStorage =
+            pm.adjustmentDisplayMode?.storageValue ??
+            discountMode.storageValue;
         return PaymentMethodRequestModel(
           id: pm.id,
           amount: pm.amount,
-          discount: pm.discount,
-          discountMode:
-              pm.adjustmentDisplayMode?.storageValue ??
-              discountMode.storageValue,
-          cardType: pm.selectedCardType?.type,
-          installments: pm.selectedInstallment?.quantity,
-          details: pm.details != null
-              ? PaymentMethodDetailRequest(
-                  accountOwner: pm.details!.accountOwner,
-                  bankId: pm.details!.bankId,
-                  checkNumber: pm.details!.checkNumber,
-                  transferId: pm.details!.transferId,
-                  verificationId: pm.details!.verificationId,
-                  orderId: pm.details!.orderId,
-                )
-              : null,
+          details: PaymentMethodDetailRequest(
+            accountOwner: pm.details?.accountOwner,
+            bankId: pm.details?.bankId,
+            checkNumber: pm.details?.checkNumber,
+            transferId: pm.details?.transferId,
+            verificationId: pm.details?.verificationId,
+            orderId: pm.details?.orderId,
+            discount: pm.discount,
+            discountMode: modeStorage,
+            cardType: pm.selectedCardType?.type,
+            installments: pm.selectedInstallment?.quantity,
+          ),
         );
       }).toList(),
 
       total: job.total,
       totalTax: totalTax,
-      // Root: % neto (sirve para reimpresión / baseTotal), independiente del modo.
-      discount: netDiscountPct,
+      // discount: netDiscountPct, // ya no se envía al back
       // "items"
       logItems: logItems,
       branchNumber: job.branchNumber,

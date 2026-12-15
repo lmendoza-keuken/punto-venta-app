@@ -280,7 +280,7 @@ En **Configurar Métodos de Pago** se administran en memoria y se persisten al G
 
 Caja lee el catálogo sin IDs de tarjeta (`GET payment_methods/`), con `%`, `discount_mode` y `discount_enabled_weekdays` del método y de cada cuota. Tras Guardar, `PaymentMethodsBloc` recarga ese catálogo.
 
-Así badge, Total a cobrar, ticket y payload (`paymentMethods[].discount`) quedan alineados con el día / cuota.
+Así badge, Total a cobrar, ticket y payload (`paymentMethods[].details.discount`) quedan alineados con el día / cuota.
 
 **Descuento y recargo** usan el modo de impresión (`PaymentAdjustmentDisplayMode`, campo `discount_mode`) configurable **por medio de pago** en **Configurar Métodos de Pago**. En multi-método **cada medio aplica su modo a la vez** (no se elige un solo ganador):
 
@@ -307,13 +307,15 @@ Payload `POST tickets/`:
 | Campo | Valor |
 |-------|--------|
 | `paymentMethods[].amount` | **Ajustado** (ya con %) |
-| `paymentMethods[].discount` | % del medio (`>0` desc., `<0` recargo) |
-| `paymentMethods[].discountMode` | `footer` \| `itemInline` \| `itemLevel` (preferencia del medio) |
-| `discount` (root) | % neto de medios (siempre; sirve para reimpresión / `baseTotal`) |
+| `paymentMethods[].details.discount` | % del medio (`>0` desc., `<0` recargo) |
+| `paymentMethods[].details.discountMode` | `footer` \| `itemInline` \| `itemLevel` (preferencia del medio) |
+| `paymentMethods[].details.card_type` | Marca (`visa`, …) si aplica |
+| `paymentMethods[].details.installments` | Cuotas si aplica |
+| `discount` (root) | **No se envía** (legacy solo al leer tickets viejos) |
 | `total` | Suma a cobrar (ajustada) |
 | `items[].originalUnitPrice` | Precio **base** del producto |
 | `items[].unitPrice` | Precio **ajustado**: `base × (1 − discount%/100)` |
-| `items[].discount` | `netDiscountPercent = -neto/base×100` (mismo que root `discount`) |
+| `items[].discount` | `netDiscountPercent = -neto/base×100` (% neto de la venta) |
 | `items[].taxes` / `totalTax` IVA | Sobre la base × taxFactor. IIBB / percep. / interno ya vienen escalados del PrintJob. |
 
 Cada envío guarda un dump local del JSON (y lo loguea en `ConfirmSale: ticket payload dump ok paths=...`):
@@ -339,8 +341,8 @@ vuelve a empujar el snapshot sin pasar por el cubit.
 
 Al leer el ticket (`InvoicePayload` → `CompletedOrder`):
 
-- `discount` + `total` → `baseTotal` / `paymentAdjustmentNet`
-- `paymentMethods[].discountMode` → `paymentAdjustmentDisplayMode`
+- `% neto` (`discount` root legacy o `items[].discount`) + `total` → `baseTotal` / `paymentAdjustmentNet`
+- `paymentMethods[].details.discountMode` → `paymentAdjustmentDisplayMode`
 - `items[].originalUnitPrice` → precio de producto para el template (base)
 
 La preview arma el `PrintJob` con esos campos para imprimir igual que la primera vez

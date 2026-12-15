@@ -3,6 +3,7 @@ import 'package:punto_venta_app/features/pos/data/models/completed_order_model.d
 import 'package:punto_venta_app/features/pos/data/models/invoice_payload_model.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/print_job.dart';
+import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/templates/standard_ticket_template.dart';
 
 void main() {
@@ -38,10 +39,68 @@ void main() {
     );
 
     final json = payload.toJson();
+    expect(json.containsKey('discount'), isFalse);
     final methods = json['paymentMethods'] as List;
     final first = methods.first as Map;
-    expect(first['card_type'], 'visa');
-    expect(first['installments'], 6);
+    expect(first.containsKey('card_type'), isFalse);
+    expect(first.containsKey('installments'), isFalse);
+    expect(first.containsKey('discount'), isFalse);
+    expect(first.containsKey('discountMode'), isFalse);
+    final details = first['details'] as Map;
+    expect(details['discount'], -15);
+    expect(details['discountMode'], isNotNull);
+    expect(details['card_type'], 'visa');
+    expect(details['installments'], 6);
+  });
+
+  test('GET tickets shape: discount lives in details for report preview', () {
+    final parsed = InvoicePayload.fromJson({
+      'timestamp': '2026-12-15T12:46:33.147675',
+      'cashier': 101,
+      'client': {'id': 1, 'name': 'CONSUMIDOR FINAL'},
+      'paymentMethods': [
+        {
+          'id': 2,
+          'amount': 1852.65,
+          'details': {
+            'discount': -15.0,
+            'discountMode': 'footer',
+            'card_type': 'visa',
+            'installments': 6,
+          },
+        },
+      ],
+      'total': 1449.9,
+      'branch_number': '1',
+      'branch_id': 0,
+      'totalTax': [
+        {'id': 1, 'percentage': 21.0, 'amount': 251.63, 'province_id': null},
+      ],
+      'items': [
+        {
+          'id': 'c5f02e02-00e4-463a-831b-7699923ed9b4',
+          'type': 'add',
+          'productId': 2062,
+          'productName': 'HAMBURGUESA',
+          'quantity': 1,
+          'discount': 10.0,
+          'unitPrice': 1198.26,
+          'originalUnitPrice': 1331.405,
+          'priceListId': 1,
+          'taxes': [
+            {'id': 1, 'percentage': 21.0, 'amount': 251.63},
+          ],
+          'is_weighted': 'N',
+        },
+      ],
+    });
+
+    expect(parsed.discount, 0); // root ya no viene
+    expect(parsed.paymentMethods.single.discount, -15.0);
+    expect(parsed.paymentMethods.single.discountMode, 'footer');
+    expect(parsed.paymentMethods.single.cardType, 'visa');
+    expect(parsed.paymentMethods.single.installments, 6);
+    expect(parsed.logItems.single['discount'], 10.0);
   });
 
   test('ticket print includes card brand and installment count', () async {
@@ -100,5 +159,46 @@ void main() {
     expect(pm.selectedCardType?.type, 'visa');
     expect(pm.selectedInstallment?.quantity, 6);
     expect(pm.cardSelectionLabel, 'visa · 6 cuotas');
+  });
+
+  test('report preview reads discount/card from paymentMethods.details', () {
+    final restored = CompletedOrderModel.fromJson({
+      'id': '1',
+      'order_number': '1',
+      'items': <dynamic>[],
+      'logs': <dynamic>[],
+      'total': 1852.65,
+      'completed_at': '2026-12-15T12:00:00.000',
+      'cashier_name': 'Cajero',
+      'total_tax': 321.54,
+      'total_items': 1,
+      'show_subtotal_and_tax': true,
+      'show_prices_with_tax': false,
+      'template_type': 'standard',
+      'iibb_tax': 0,
+      'vat_perception': 0,
+      'internal_tax': 0,
+      'payment_methods': [
+        {
+          'id': 2,
+          'description': 'Tarjetas de Credito',
+          'short_description': 'TARJETA',
+          'delete_at': '',
+          'amount': 1852.65,
+          'details': {
+            'discount': -15.0,
+            'discountMode': 'footer',
+            'card_type': 'visa',
+            'installments': 6,
+          },
+        },
+      ],
+    }).toEntity();
+
+    final pm = restored.paymentMethods!.first;
+    expect(pm.discount, -15.0);
+    expect(pm.adjustmentDisplayMode, PaymentAdjustmentDisplayMode.footer);
+    expect(pm.selectedCardType?.type, 'visa');
+    expect(pm.selectedInstallment?.quantity, 6);
   });
 }
