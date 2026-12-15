@@ -66,6 +66,7 @@ class _PaymentMethodCardTypesAdminSectionState
       icon: Icons.credit_card,
       title: 'Tarjetas y cuotas',
       subtitle: PaymentMethodCardTypesAdminSection.summary(_cards),
+      enabled: widget.enabled,
       children: [
         _CardTypesBody(
           paymentMethodId: widget.paymentMethodId,
@@ -352,6 +353,7 @@ class _CardTypeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = enabled ? AppColors.primary : Colors.grey.shade600;
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
@@ -370,15 +372,15 @@ class _CardTypeTile extends StatelessWidget {
                 height: 40,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: accent.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
                   _badge,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
+                    color: accent,
                   ),
                 ),
               ),
@@ -481,6 +483,7 @@ class _InstallmentRow extends StatelessWidget {
       resolvedInstallmentWeekdays(installment.discountEnabledWeekdays),
     );
 
+    final accent = enabled ? AppColors.primary : Colors.grey.shade600;
     return Material(
       color: Colors.grey.shade50,
       borderRadius: BorderRadius.circular(10),
@@ -502,15 +505,15 @@ class _InstallmentRow extends StatelessWidget {
                 height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: accent.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   '${installment.quantity}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
+                    color: accent,
                   ),
                 ),
               ),

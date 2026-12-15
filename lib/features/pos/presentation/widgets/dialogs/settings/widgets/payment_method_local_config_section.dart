@@ -77,6 +77,7 @@ class _PaymentMethodLocalConfigSectionState
       icon: Icons.percent,
       title: 'Descuento / recargo',
       subtitle: PaymentMethodLocalConfigSection.summary(_signedPercent),
+      enabled: widget.enabled,
       children: [
         Text(
           'Elegí si el medio descuenta o recarga, y el porcentaje.',

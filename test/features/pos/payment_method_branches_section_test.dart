@@ -55,7 +55,9 @@ void main() {
     expect(remaining.selected, isTrue);
   });
 
-  testWidgets('primary chip uses solid primary when selected', (tester) async {
+  testWidgets('disabled selected chip uses gray instead of primary', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
@@ -73,6 +75,6 @@ void main() {
           .ancestor(of: find.text('Suc. 1'), matching: find.byType(Material))
           .first,
     );
-    expect(chip.color, AppColors.primary);
+    expect(chip.color, Colors.grey.shade500);
   });
 }

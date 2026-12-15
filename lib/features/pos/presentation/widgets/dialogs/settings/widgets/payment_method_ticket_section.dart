@@ -51,6 +51,7 @@ class _PaymentMethodTicketSectionState
       icon: Icons.receipt_long,
       title: 'Ticket',
       subtitle: _displayMode.label,
+      enabled: widget.enabled,
       children: [
         Text(
           'Cómo mostrar desc. / recargo',
@@ -91,9 +92,10 @@ class _TicketModeOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = selected ? AppColors.primary : Colors.grey.shade100;
+    final accent = enabled ? AppColors.primary : Colors.grey.shade500;
+    final background = selected ? accent : Colors.grey.shade100;
     final foreground = selected ? Colors.white : Colors.grey.shade800;
-    final border = selected ? AppColors.primary : Colors.grey.shade300;
+    final border = selected ? accent : Colors.grey.shade300;
 
     return Material(
       color: background,
@@ -127,7 +129,7 @@ class _TicketModeOption extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 11,
                   color: selected
-                      ? Colors.white.withValues(alpha: 0.9)
+                      ? Colors.white.withValues(alpha: enabled ? 0.9 : 0.85)
                       : Colors.grey.shade600,
                 ),
               ),

@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:punto_venta_app/core/config/feature_flags.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/get_cash_register_status_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/open_cash_register_usecase.dart';
 import 'package:punto_venta_app/features/pos/domain/usecases/close_cash_register_usecase.dart';
@@ -22,6 +23,12 @@ class CashRegisterCubit extends Cubit<CashRegisterState> {
   }) : super(CashRegisterInitial());
 
   Future<void> fetchStatus() async {
+    if (FeatureFlags.skipOpenCashRegisterForQa) {
+      const status = CashRegisterStatus(status: 'OPEN');
+      _lastStatus = status;
+      emit(CashRegisterLoaded(status));
+      return;
+    }
     emit(CashRegisterLoading());
     try {
       final status = await getStatusUseCase();

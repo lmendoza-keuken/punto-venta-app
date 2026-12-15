@@ -21,9 +21,10 @@ class PrimaryFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onSelected != null;
-    final background = selected ? AppColors.primary : Colors.grey.shade100;
+    final accent = enabled ? AppColors.primary : Colors.grey.shade500;
+    final background = selected ? accent : Colors.grey.shade100;
     final foreground = selected ? Colors.white : Colors.grey.shade800;
-    final border = selected ? AppColors.primary : Colors.grey.shade300;
+    final border = selected ? accent : Colors.grey.shade300;
 
     final chip = Material(
       color: background,

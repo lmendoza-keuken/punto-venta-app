@@ -50,6 +50,7 @@ class _PaymentMethodWeekdaysSectionState
       icon: Icons.calendar_today_outlined,
       title: 'Días con descuento / recargo',
       subtitle: WeekdaySelector.summary(_enabledWeekdays),
+      enabled: widget.enabled,
       children: [
         Text(
           'El % aplica solo en los días marcados.',

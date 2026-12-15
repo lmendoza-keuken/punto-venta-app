@@ -15,4 +15,8 @@ class FeatureFlags {
 
   /// Botón debug para borrar solicitud PVS (Firestore + Storage). Solo en debug.
   static bool get enablePvsRegistrationDebugClear => kDebugMode;
+
+  /// TEMP QA: el POS entra con caja abierta, sin el diálogo de abrir caja.
+  /// Volver a `false` después de la prueba.
+  static const bool skipOpenCashRegisterForQa = false;
 }

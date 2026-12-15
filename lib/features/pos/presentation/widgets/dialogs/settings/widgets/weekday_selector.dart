@@ -83,7 +83,9 @@ class _WeekdaySelectorState extends State<WeekdaySelector> {
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: _selectedDays.isEmpty
-                      ? Colors.orange.shade800
+                      ? (widget.enabled
+                            ? Colors.orange.shade800
+                            : Colors.grey.shade600)
                       : Colors.grey.shade700,
                 ),
               ),
@@ -91,6 +93,7 @@ class _WeekdaySelectorState extends State<WeekdaySelector> {
             _QuickDayAction(
               label: 'Todos',
               selected: _selectedDays.length == 7,
+              enabled: widget.enabled,
               onTap: widget.enabled
                   ? () => _emit(List<int>.from(kAllWeekdays))
                   : null,
@@ -99,6 +102,7 @@ class _WeekdaySelectorState extends State<WeekdaySelector> {
             _QuickDayAction(
               label: 'Ninguno',
               selected: _selectedDays.isEmpty,
+              enabled: widget.enabled,
               onTap: widget.enabled ? () => _emit(const []) : null,
             ),
           ],
@@ -139,9 +143,10 @@ class _WeekdayCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = selected ? AppColors.primary : Colors.grey.shade100;
+    final accent = enabled ? AppColors.primary : Colors.grey.shade500;
+    final background = selected ? accent : Colors.grey.shade100;
     final foreground = selected ? Colors.white : Colors.grey.shade800;
-    final border = selected ? AppColors.primary : Colors.grey.shade300;
+    final border = selected ? accent : Colors.grey.shade300;
 
     return Material(
       color: background,
@@ -179,19 +184,20 @@ class _QuickDayAction extends StatelessWidget {
   const _QuickDayAction({
     required this.label,
     required this.selected,
+    required this.enabled,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final bool enabled;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final accent = enabled ? AppColors.primary : Colors.grey.shade600;
     return Material(
-      color: selected
-          ? AppColors.primary.withValues(alpha: 0.12)
-          : Colors.transparent,
+      color: selected ? accent.withValues(alpha: 0.12) : Colors.transparent,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: onTap,
@@ -205,7 +211,7 @@ class _QuickDayAction extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: selected ? AppColors.primary : Colors.grey.shade700,
+              color: selected ? accent : Colors.grey.shade700,
             ),
           ),
         ),

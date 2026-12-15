@@ -341,6 +341,7 @@ void main() {
     expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
     await tester.tap(find.byType(Switch));
     await tester.pump();
+    expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
     expect(enabled, isFalse);
   });
 
@@ -354,28 +355,32 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: PaymentMethodSettingsCard(
-            paymentMethod: const PaymentMethod(
-              id: 3,
-              description: 'Tarjetas de Debito',
-              shortDescription: 'T.DEBITO',
-              deleteAt: '2026-01-01',
-              isEnabled: true,
+          body: SingleChildScrollView(
+            child: PaymentMethodSettingsCard(
+              paymentMethod: const PaymentMethod(
+                id: 3,
+                description: 'Tarjetas de Debito',
+                shortDescription: 'T.DEBITO',
+                deleteAt: '2026-01-01',
+                isEnabled: true,
+                isCard: false,
+              ),
+              branches: const [],
+              selectedBranchIds: const [],
+              enabledWeekdays: kAllWeekdays,
+              displayMode: kDefaultPaymentAdjustmentDisplayMode,
+              onBranchesChanged: (_) {},
+              onWeekdaysChanged: (_) {},
+              onDisplayModeChanged: (_) {},
+              discountController: controller,
+              adjustmentKind: PaymentAdjustmentKind.discount,
+              onAdjustmentKindChanged: (_) {},
+              cardTypes: const [],
+              onCardTypesChanged: (_) {},
+              isMethodEnabled: true,
+              onEnabledChanged: (_) => toggled = true,
+              initiallyExpanded: true,
             ),
-            branches: const [],
-            selectedBranchIds: const [],
-            enabledWeekdays: kAllWeekdays,
-            displayMode: kDefaultPaymentAdjustmentDisplayMode,
-            onBranchesChanged: (_) {},
-            onWeekdaysChanged: (_) {},
-            onDisplayModeChanged: (_) {},
-            discountController: controller,
-            adjustmentKind: PaymentAdjustmentKind.discount,
-            onAdjustmentKindChanged: (_) {},
-            cardTypes: const [],
-            onCardTypesChanged: (_) {},
-            isMethodEnabled: true,
-            onEnabledChanged: (_) => toggled = true,
           ),
         ),
       ),
@@ -389,5 +394,9 @@ void main() {
     await tester.tap(find.byType(Switch));
     await tester.pump();
     expect(toggled, isFalse);
+
+    expect(find.text('Descuento / recargo'), findsOneWidget);
+    final percentIcon = tester.widget<Icon>(find.byIcon(Icons.percent));
+    expect(percentIcon.color, Colors.grey.shade600);
   });
 }

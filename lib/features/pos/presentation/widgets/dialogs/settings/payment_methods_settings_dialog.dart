@@ -514,9 +514,7 @@ class _PaymentMethodsSettingsDialogState
                                       _enabledFlags[pm.id] ?? pm.isEnabled,
                                   onEnabledChanged: (value) {
                                     _markEdited();
-                                    setState(() {
-                                      _enabledFlags[pm.id] = value;
-                                    });
+                                    _enabledFlags[pm.id] = value;
                                   },
                                   enabled: !isSaving,
                                   onBranchesChanged: (ids) {

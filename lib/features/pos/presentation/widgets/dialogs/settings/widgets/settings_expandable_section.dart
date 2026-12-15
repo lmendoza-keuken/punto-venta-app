@@ -11,6 +11,7 @@ class SettingsExpandableSection extends StatelessWidget {
     this.subtitle,
     this.initiallyExpanded = false,
     this.maintainState = true,
+    this.enabled = true,
   });
 
   final IconData icon;
@@ -19,18 +20,24 @@ class SettingsExpandableSection extends StatelessWidget {
   final List<Widget> children;
   final bool initiallyExpanded;
   final bool maintainState;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
+    final muted = Colors.grey.shade600;
     return ExpansionTile(
       maintainState: maintainState,
       initiallyExpanded: initiallyExpanded,
       tilePadding: const EdgeInsets.symmetric(horizontal: 12),
       childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      leading: Icon(icon, color: AppColors.primary, size: 22),
+      leading: Icon(icon, color: enabled ? AppColors.primary : muted, size: 22),
       title: Text(
         title,
-        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: enabled ? null : muted,
+        ),
       ),
       subtitle: subtitle == null
           ? null

@@ -73,6 +73,7 @@ class _PaymentMethodBranchesSectionState
         widget.branches,
         _selectedIds,
       ),
+      enabled: widget.enabled,
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 8),

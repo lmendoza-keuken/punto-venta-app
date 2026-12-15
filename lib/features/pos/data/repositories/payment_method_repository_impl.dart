@@ -6,6 +6,7 @@ import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method_card_requests.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method_config.dart';
 import 'package:punto_venta_app/features/pos/domain/repositories/payment_method_repository.dart';
+import 'package:punto_venta_app/features/pos/data/mocks/payment_method_deleted_at_mock.dart';
 
 class PaymentMethodRepositoryImpl implements PaymentMethodRepository {
   final PaymentMethodRemoteDatasource remoteDataSource;
@@ -20,7 +21,9 @@ class PaymentMethodRepositoryImpl implements PaymentMethodRepository {
   Future<List<PaymentMethod>> fetchPaymentMethods() async {
     try {
       final models = await remoteDataSource.getPaymentMethods();
-      return models.map((m) => m.toEntity()).toList();
+      return applyPaymentMethodDeletedAtMock(
+        models.map((m) => m.toEntity()).toList(),
+      );
     } catch (e) {
       throw Exception('Error al cargar métodos de pago: $e');
     }
@@ -59,8 +62,9 @@ class PaymentMethodRepositoryImpl implements PaymentMethodRepository {
     required PatchPaymentMethodLocalConfigRequest request,
   }) async {
     try {
-      final body = PatchPaymentMethodLocalConfigRequestModel.fromEntity(request)
-          .toJson();
+      final body = PatchPaymentMethodLocalConfigRequestModel.fromEntity(
+        request,
+      ).toJson();
       final model = await remoteDataSource.patchPaymentMethodLocalConfig(
         paymentMethodId,
         body,

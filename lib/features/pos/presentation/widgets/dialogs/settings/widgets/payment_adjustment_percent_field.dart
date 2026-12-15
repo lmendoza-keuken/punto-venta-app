@@ -142,9 +142,10 @@ class _AdjustmentKindButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final background = selected ? AppColors.primary : Colors.grey.shade100;
+    final accent = enabled ? AppColors.primary : Colors.grey.shade500;
+    final background = selected ? accent : Colors.grey.shade100;
     final foreground = selected ? Colors.white : Colors.grey.shade800;
-    final border = selected ? AppColors.primary : Colors.grey.shade300;
+    final border = selected ? accent : Colors.grey.shade300;
 
     return Material(
       color: background,
