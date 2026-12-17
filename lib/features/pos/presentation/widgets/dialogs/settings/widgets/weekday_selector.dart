@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 /// Selector de días de la semana en una fila de 7 columnas iguales.
 ///
-/// Orden y etiquetas cortas salen de [MaterialLocalizations] del dispositivo
-/// (`firstDayOfWeekIndex` + `narrowWeekdays`).
+/// Orden: [MaterialLocalizations.firstDayOfWeekIndex].
 class WeekdaySelector extends StatefulWidget {
   const WeekdaySelector({
     super.key,
@@ -29,7 +29,7 @@ class WeekdaySelector extends StatefulWidget {
     final selected = days.toSet();
     return [
       for (final d in order)
-        if (selected.contains(d)) weekdayNarrowLabel(context, d),
+        if (selected.contains(d)) weekdayShortLabel(context, d),
     ].join(', ');
   }
 
@@ -41,19 +41,24 @@ class WeekdaySelector extends StatefulWidget {
 List<int> orderedWeekdaysForDevice(BuildContext context) {
   final firstIndex = MaterialLocalizations.of(context).firstDayOfWeekIndex;
   return [
-    for (var i = 0; i < 7; i++) _sundayBasedIndexToWeekday((firstIndex + i) % 7),
+    for (var i = 0; i < 7; i++)
+      _sundayBasedIndexToWeekday((firstIndex + i) % 7),
   ];
 }
 
-/// Etiqueta corta del día según locale del dispositivo.
-String weekdayNarrowLabel(BuildContext context, int weekday) {
-  final labels = MaterialLocalizations.of(context).narrowWeekdays;
-  return labels[_weekdayToSundayBasedIndex(weekday)];
+/// Abreviatura de ~3 letras del día según locale del dispositivo (`lun`, `Mon`).
+String weekdayShortLabel(BuildContext context, int weekday) {
+  final locale = Localizations.localeOf(context).toString();
+  final now = DateTime.now();
+  final date = now.add(Duration(days: (weekday - now.weekday + 7) % 7));
+  var label = DateFormat.E(locale).format(date).replaceAll('.', '').trim();
+  if (label.length > 3) label = label.substring(0, 3);
+  if (label.isEmpty) return label;
+  return '${label[0].toUpperCase()}${label.substring(1).toLowerCase()}';
 }
 
-int _weekdayToSundayBasedIndex(int weekday) => weekday % 7;
-
-int _sundayBasedIndexToWeekday(int index) => index == 0 ? DateTime.sunday : index;
+int _sundayBasedIndexToWeekday(int index) =>
+    index == 0 ? DateTime.sunday : index;
 
 class _WeekdaySelectorState extends State<WeekdaySelector> {
   late List<int> _selectedDays;
@@ -141,7 +146,7 @@ class _WeekdaySelectorState extends State<WeekdaySelector> {
               if (i > 0) SizedBox(width: widget.spacing),
               Expanded(
                 child: _WeekdayCell(
-                  label: weekdayNarrowLabel(context, orderedDays[i]),
+                  label: weekdayShortLabel(context, orderedDays[i]),
                   selected: _selectedDays.contains(orderedDays[i]),
                   enabled: widget.enabled,
                   onTap: () => _toggleDay(orderedDays[i]),

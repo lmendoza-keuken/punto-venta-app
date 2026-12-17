@@ -43,9 +43,9 @@ void main() {
     expect(find.text('Los 7 días habilitados'), findsOneWidget);
 
     final context = tester.element(find.byType(WeekdaySelector));
-    final mondayLabel = weekdayNarrowLabel(context, DateTime.monday);
+    final mondayLabel = weekdayShortLabel(context, DateTime.monday);
     for (final day in orderedWeekdaysForDevice(context)) {
-      expect(find.text(weekdayNarrowLabel(context, day)), findsOneWidget);
+      expect(find.text(weekdayShortLabel(context, day)), findsOneWidget);
     }
 
     final selectedCell = tester.widget<Material>(
@@ -92,7 +92,7 @@ void main() {
     );
 
     final context = tester.element(find.byType(WeekdaySelector));
-    final mondayLabel = weekdayNarrowLabel(context, DateTime.monday);
+    final mondayLabel = weekdayShortLabel(context, DateTime.monday);
 
     await tester.tap(find.text(mondayLabel));
     await tester.pump();
