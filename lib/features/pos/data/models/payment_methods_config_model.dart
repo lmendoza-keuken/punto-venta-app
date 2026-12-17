@@ -60,7 +60,7 @@ abstract class PaymentMethodConfigModel with _$PaymentMethodConfigModel {
     @JsonKey(name: 'qr_type', fromJson: qrTypeFromJson, toJson: qrTypeToJson)
     QrType? qrType,
 
-    /// Interno: 1=lun…7=dom. En JSON: `Mon`…`Sun`. Vacío = nunca.
+    /// Interno y JSON: 1=lun…7=dom. Vacío = nunca.
     @JsonKey(
       name: 'discount_enabled_weekdays',
       includeIfNull: false,

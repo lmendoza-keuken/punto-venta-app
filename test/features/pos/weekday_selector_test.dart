@@ -1,8 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/weekday_selector.dart';
+
+Widget _harness({required Widget child}) {
+  return MaterialApp(
+    locale: const Locale('es'),
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    supportedLocales: const [Locale('es'), Locale('en')],
+    home: Scaffold(body: child),
+  );
+}
 
 void main() {
   testWidgets('weekday selector shows a 7-day strip and toggles a day', (
@@ -11,38 +25,39 @@ void main() {
     var selected = List<int>.from(kAllWeekdays);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: StatefulBuilder(
-            builder: (context, setState) {
-              return SizedBox(
-                width: 360,
-                child: WeekdaySelector(
-                  selectedDays: selected,
-                  onChanged: (days) => setState(() => selected = days),
-                ),
-              );
-            },
-          ),
+      _harness(
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            return SizedBox(
+              width: 360,
+              child: WeekdaySelector(
+                selectedDays: selected,
+                onChanged: (days) => setState(() => selected = days),
+              ),
+            );
+          },
         ),
       ),
     );
 
     expect(find.text('Los 7 días habilitados'), findsOneWidget);
-    for (final label in kWeekdayShortLabels.values) {
-      expect(find.text(label), findsOneWidget);
+
+    final context = tester.element(find.byType(WeekdaySelector));
+    final mondayLabel = weekdayNarrowLabel(context, DateTime.monday);
+    for (final day in orderedWeekdaysForDevice(context)) {
+      expect(find.text(weekdayNarrowLabel(context, day)), findsOneWidget);
     }
 
     final selectedCell = tester.widget<Material>(
       find
-          .ancestor(of: find.text('Lun'), matching: find.byType(Material))
+          .ancestor(of: find.text(mondayLabel), matching: find.byType(Material))
           .first,
     );
     expect(selectedCell.color, AppColors.primary);
 
-    await tester.tap(find.text('Lun'));
+    await tester.tap(find.text(mondayLabel));
     await tester.pump();
-    expect(selected.contains(1), isFalse);
+    expect(selected.contains(DateTime.monday), isFalse);
     expect(find.text('6 de 7 días habilitados'), findsOneWidget);
 
     await tester.tap(find.text('Ninguno'));
@@ -61,26 +76,27 @@ void main() {
     final selected = List<int>.from(kAllWeekdays);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SizedBox(
-            width: 360,
-            child: WeekdaySelector(
-              selectedDays: selected,
-              onChanged: (days) {
-                selected
-                  ..clear()
-                  ..addAll(days);
-              },
-            ),
+      _harness(
+        child: SizedBox(
+          width: 360,
+          child: WeekdaySelector(
+            selectedDays: selected,
+            onChanged: (days) {
+              selected
+                ..clear()
+                ..addAll(days);
+            },
           ),
         ),
       ),
     );
 
-    await tester.tap(find.text('Lun'));
+    final context = tester.element(find.byType(WeekdaySelector));
+    final mondayLabel = weekdayNarrowLabel(context, DateTime.monday);
+
+    await tester.tap(find.text(mondayLabel));
     await tester.pump();
-    expect(selected.contains(1), isFalse);
+    expect(selected.contains(DateTime.monday), isFalse);
     expect(find.text('6 de 7 días habilitados'), findsOneWidget);
   });
 }

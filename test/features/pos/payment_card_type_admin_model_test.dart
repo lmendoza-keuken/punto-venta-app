@@ -166,15 +166,9 @@ void main() {
     expect(installment.containsKey('id'), isFalse);
     expect(installment['quantity'], 1);
     expect(installment['discount'], 0);
-    expect(installment['discount_enabled_weekdays'], [
-      'Mon',
-      'Tue',
-      'Wed',
-      'Thu',
-      'Fri',
-    ]);
+    expect(installment['discount_enabled_weekdays'], [1, 2, 3, 4, 5]);
     final second = (firstCard['installments'] as List)[1] as Map;
-    expect(second['discount_enabled_weekdays'], ['Mon']);
+    expect(second['discount_enabled_weekdays'], [1]);
   });
 
   test('local-config patch can send qr_type null', () {

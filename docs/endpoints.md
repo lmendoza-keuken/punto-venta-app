@@ -142,12 +142,11 @@ En cobro, si el medio tiene `card_types`, el PDV pide marca + cuota. El `%` efec
 - `discount` (% del medio; positivo descuento, negativo recargo)
 - `qr_type` (`MP` \| `PVS` \| `null` para sacar el QR)
 - `discount_enabled_weekdays` del **método** (sin cuotas: efectivo, transferencia, cuenta corriente, QR):
-  - **PUT** (request): `["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]`
-  - **GET** (response): `[1,2,3,4,5,6,7]` (`1`=lun … `7`=dom)
+  - **PUT** y **GET**: `[1,2,3,4,5,6,7]` (`1`=lun … `7`=dom)
   - vacío `[]` = % nunca; omitido en GET viejo → default todos
 - Si el método **tiene cuotas**, los días de verdad van en cada cuota. El campo del método puede ir `[]` (o default de UI). Front: `card_types` con cuotas → `installment.discount_enabled_weekdays`; si no → días del método.
 - `card_types[]`:
-  - **PUT**: `type`, `description`, `installments[{quantity, discount, discount_enabled_weekdays}]` (sin IDs; días en `Mon`…`Sun`)
+  - **PUT**: `type`, `description`, `installments[{quantity, discount, discount_enabled_weekdays}]` (sin IDs; días en `[1..7]`)
   - **GET**: además `id` de tarjeta y de cada cuota; días de cuota en `[1..7]`
 - `discount_mode`: cómo se muestra desc./recargo en el ticket (`footer` \| `itemInline` \| `itemLevel`). Viaja en GET y PUT. SharedPreferences queda como espejo local.
 - `is_enabled`: boolean. Settings lo cambia con un switch. Caja oculta el medio si es `false`.

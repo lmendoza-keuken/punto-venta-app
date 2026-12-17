@@ -258,9 +258,9 @@ IVA' / IIBB' / percepciones / interno  × taxFactor
 Front: si `card_types` tiene cuotas → `installment.discount_enabled_weekdays`; si no → `payment_method.discount_enabled_weekdays`.
 
 Persistencia:
-- **PUT** `configuration/payment_methods/v2` → `discount`, `qr_type`, `discount_enabled_weekdays`: `["Mon","Tue",…]` + `card_types` (cuotas con sus días)
+- **PUT** `configuration/payment_methods/v2` → `discount`, `qr_type`, `discount_enabled_weekdays`: `[1,2,…,7]` + `card_types` (cuotas con sus días)
 - **GET** mismo path → `discount`, `qr_type`, `discount_enabled_weekdays`: `[1,2,…,7]` (`DateTime.weekday`) + `card_types` con IDs y días por cuota
-- UI diálogo: `Lun` `Mar` `Mie` `Jue` `Vier` `Sab` `Dom`. Con cuotas, el selector de días va en cada cuota (no en el método).
+- UI diálogo: etiquetas y orden según locale del dispositivo (`MaterialLocalizations.narrowWeekdays` / `firstDayOfWeekIndex`). Con cuotas, el selector de días va en cada cuota (no en el método).
 - **GET/PUT** `configuration/payment_methods/v2` también lleva `discount_mode` (`footer` \| `itemInline` \| `itemLevel`) y `is_enabled` (boolean) por medio
 - **GET** `payment_methods/` también devuelve `discount_mode` e `is_enabled` por medio; caja usa el modo para el ticket y oculta el medio si está deshabilitado o dado de baja (`deleted_at`)
 - Cache local (SharedPreferences) espejo de **modo ticket**; cobro usa `%`, días y modo de `GET payment_methods/` (método o cuota)

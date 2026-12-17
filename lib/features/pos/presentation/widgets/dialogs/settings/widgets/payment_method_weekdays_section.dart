@@ -49,7 +49,7 @@ class _PaymentMethodWeekdaysSectionState
     return SettingsExpandableSection(
       icon: Icons.calendar_today_outlined,
       title: 'Días con descuento / recargo',
-      subtitle: WeekdaySelector.summary(_enabledWeekdays),
+      subtitle: WeekdaySelector.summary(context, _enabledWeekdays),
       enabled: widget.enabled,
       children: [
         Text(

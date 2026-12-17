@@ -135,7 +135,7 @@ Future<PaymentInstallment?> showInstallmentPickerDialog({
                   );
                   final daysHint = days.length == 7
                       ? null
-                      : WeekdaySelector.summary(days);
+                      : WeekdaySelector.summary(dialogContext, days);
                   final subtitleWithDays = daysHint == null
                       ? subtitle
                       : '$subtitle · $daysHint';

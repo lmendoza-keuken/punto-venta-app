@@ -92,38 +92,6 @@ const kDefaultPaymentAdjustmentDisplayMode =
 /// Días ISO [DateTime.weekday]: 1 = lunes … 7 = domingo.
 const List<int> kAllWeekdays = [1, 2, 3, 4, 5, 6, 7];
 
-/// Etiquetas UI (diálogo de config).
-const Map<int, String> kWeekdayShortLabels = {
-  1: 'Lun',
-  2: 'Mar',
-  3: 'Mie',
-  4: 'Jue',
-  5: 'Vier',
-  6: 'Sab',
-  7: 'Dom',
-};
-
-/// Valores que viajan en `discount_enabled_weekdays` (GET/PUT config).
-const Map<int, String> kWeekdayApiValues = {
-  1: 'Mon',
-  2: 'Tue',
-  3: 'Wed',
-  4: 'Thu',
-  5: 'Fri',
-  6: 'Sat',
-  7: 'Sun',
-};
-
-const Map<String, int> kWeekdayApiToInt = {
-  'Mon': 1,
-  'Tue': 2,
-  'Wed': 3,
-  'Thu': 4,
-  'Fri': 5,
-  'Sat': 6,
-  'Sun': 7,
-};
-
 /// GET config → modo de ticket. `null` si el backend no lo mandó.
 PaymentAdjustmentDisplayMode? discountModeFromApi(dynamic raw) {
   if (raw == null) return null;
@@ -133,31 +101,25 @@ PaymentAdjustmentDisplayMode? discountModeFromApi(dynamic raw) {
 String? discountModeToApi(PaymentAdjustmentDisplayMode? mode) =>
     mode?.storageValue;
 
-/// GET config → ints internos. Acepta ints `[1…7]` (formato actual) o
-/// strings `Mon`…`Sun` por compatibilidad.
+/// GET/PUT: solo ints `[1…7]` (`DateTime.weekday`).
 List<int>? weekdaysFromApi(List<dynamic>? raw) {
   if (raw == null) return null;
   final days = <int>[];
   for (final e in raw) {
-    if (e is num) {
-      final d = e.toInt();
-      if (d >= 1 && d <= 7) days.add(d);
-      continue;
-    }
-    final key = e.toString().trim();
-    final d = kWeekdayApiToInt[key];
-    if (d != null) days.add(d);
+    if (e is! num) continue;
+    final d = e.toInt();
+    if (d >= 1 && d <= 7) days.add(d);
   }
   days.sort();
   return days;
 }
 
-/// PUT config ← ints internos → strings API (`Mon`…).
-List<String>? weekdaysToApi(List<int>? days) {
+/// PUT/request y toJson: mismos ints `[1…7]` que el response.
+List<int>? weekdaysToApi(List<int>? days) {
   if (days == null) return null;
   return [
     for (final d in days)
-      if (kWeekdayApiValues.containsKey(d)) kWeekdayApiValues[d]!,
+      if (d >= 1 && d <= 7) d,
   ];
 }
 

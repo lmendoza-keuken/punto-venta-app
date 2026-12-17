@@ -480,6 +480,7 @@ class _InstallmentRow extends StatelessWidget {
         ? '1 cuota'
         : '${installment.quantity} cuotas';
     final daysLabel = WeekdaySelector.summary(
+      context,
       resolvedInstallmentWeekdays(installment.discountEnabledWeekdays),
     );
 

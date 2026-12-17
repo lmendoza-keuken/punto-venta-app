@@ -4,6 +4,9 @@ import 'package:punto_venta_app/core/constants/app_colors.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 
 /// Selector de días de la semana en una fila de 7 columnas iguales.
+///
+/// Orden y etiquetas cortas salen de [MaterialLocalizations] del dispositivo
+/// (`firstDayOfWeekIndex` + `narrowWeekdays`).
 class WeekdaySelector extends StatefulWidget {
   const WeekdaySelector({
     super.key,
@@ -18,16 +21,39 @@ class WeekdaySelector extends StatefulWidget {
   final bool enabled;
   final double spacing;
 
-  static String summary(List<int> days) {
+  /// Resumen localizado de los días elegidos (`DateTime.weekday` 1…7).
+  static String summary(BuildContext context, List<int> days) {
     if (days.isEmpty) return 'Ningún día (sin %)';
     if (days.length == 7) return 'Todos los días';
-    final sorted = [...days]..sort();
-    return sorted.map((d) => kWeekdayShortLabels[d]).join(', ');
+    final order = orderedWeekdaysForDevice(context);
+    final selected = days.toSet();
+    return [
+      for (final d in order)
+        if (selected.contains(d)) weekdayNarrowLabel(context, d),
+    ].join(', ');
   }
 
   @override
   State<WeekdaySelector> createState() => _WeekdaySelectorState();
 }
+
+/// `MaterialLocalizations.firstDayOfWeekIndex` (0=dom) → `DateTime.weekday`.
+List<int> orderedWeekdaysForDevice(BuildContext context) {
+  final firstIndex = MaterialLocalizations.of(context).firstDayOfWeekIndex;
+  return [
+    for (var i = 0; i < 7; i++) _sundayBasedIndexToWeekday((firstIndex + i) % 7),
+  ];
+}
+
+/// Etiqueta corta del día según locale del dispositivo.
+String weekdayNarrowLabel(BuildContext context, int weekday) {
+  final labels = MaterialLocalizations.of(context).narrowWeekdays;
+  return labels[_weekdayToSundayBasedIndex(weekday)];
+}
+
+int _weekdayToSundayBasedIndex(int weekday) => weekday % 7;
+
+int _sundayBasedIndexToWeekday(int index) => index == 0 ? DateTime.sunday : index;
 
 class _WeekdaySelectorState extends State<WeekdaySelector> {
   late List<int> _selectedDays;
@@ -71,6 +97,7 @@ class _WeekdaySelectorState extends State<WeekdaySelector> {
 
   @override
   Widget build(BuildContext context) {
+    final orderedDays = orderedWeekdaysForDevice(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -110,14 +137,14 @@ class _WeekdaySelectorState extends State<WeekdaySelector> {
         const SizedBox(height: 10),
         Row(
           children: [
-            for (var i = 0; i < kAllWeekdays.length; i++) ...[
+            for (var i = 0; i < orderedDays.length; i++) ...[
               if (i > 0) SizedBox(width: widget.spacing),
               Expanded(
                 child: _WeekdayCell(
-                  label: kWeekdayShortLabels[kAllWeekdays[i]]!,
-                  selected: _selectedDays.contains(kAllWeekdays[i]),
+                  label: weekdayNarrowLabel(context, orderedDays[i]),
+                  selected: _selectedDays.contains(orderedDays[i]),
                   enabled: widget.enabled,
-                  onTap: () => _toggleDay(kAllWeekdays[i]),
+                  onTap: () => _toggleDay(orderedDays[i]),
                 ),
               ),
             ],
@@ -157,21 +184,18 @@ class _WeekdayCell extends StatelessWidget {
         splashFactory: NoSplash.splashFactory,
         highlightColor: Colors.transparent,
         child: Container(
-          height: 44,
           alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
             border: Border.all(color: border),
           ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                color: enabled ? foreground : Colors.grey.shade500,
-              ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: enabled ? foreground : Colors.grey.shade500,
             ),
           ),
         ),
@@ -195,25 +219,22 @@ class _QuickDayAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = enabled ? AppColors.primary : Colors.grey.shade600;
-    return Material(
-      color: selected ? accent.withValues(alpha: 0.12) : Colors.transparent,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        splashFactory: NoSplash.splashFactory,
-        highlightColor: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          child: Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: selected ? accent : Colors.grey.shade700,
-            ),
-          ),
+    return TextButton(
+      onPressed: onTap,
+      style: TextButton.styleFrom(
+        foregroundColor: selected
+            ? AppColors.primary
+            : (enabled ? Colors.grey.shade700 : Colors.grey.shade500),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        minimumSize: Size.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.compact,
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
         ),
       ),
     );
