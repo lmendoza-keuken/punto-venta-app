@@ -310,6 +310,14 @@
           }
         },
         {
+          "client_id": "532336033127-l14a0nu37sqmgpnqql555qumrcib7gfu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "ar.com.keuken.punto_venta_app",
+            "certificate_hash": "8c72b74612489ee78527b1c17a937c01d2f0632f"
+          }
+        },
+        {
           "client_id": "532336033127-nvdmhk083qhmdolk43cf72d2m2o1aur0.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
