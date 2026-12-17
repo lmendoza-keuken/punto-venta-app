@@ -96,12 +96,15 @@ abstract class PaymentCardTypeAdminModel with _$PaymentCardTypeAdminModel {
     );
   }
 
-  /// Body de PUT v2: sin IDs.
-  Map<String, dynamic> toPutJson() => {
-    'type': type,
-    if (description != null) 'description': description,
-    'installments': (installments ?? const [])
-        .map((e) => e.toPutJson())
-        .toList(),
-  };
+  /// Body de PUT v2: sin IDs. `description` siempre va (required en back).
+  Map<String, dynamic> toPutJson() {
+    final trimmed = description?.trim() ?? '';
+    return {
+      'type': type,
+      'description': trimmed.isEmpty ? type : trimmed,
+      'installments': (installments ?? const [])
+          .map((e) => e.toPutJson())
+          .toList(),
+    };
+  }
 }

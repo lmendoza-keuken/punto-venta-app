@@ -235,6 +235,12 @@ class InvoicePayload {
         originalUnitPrice,
         netDiscountPct,
       );
+      // Precio de impresión: en footer el ítem muestra base; en itemInline /
+      // itemLevel ya absorbe el % (unitPrice).
+      final mode = discountMode ?? kDefaultPaymentAdjustmentDisplayMode;
+      final printPrice = mode == PaymentAdjustmentDisplayMode.footer
+          ? originalUnitPrice
+          : unitPrice;
       final quantity = itemModel.quantity;
       final weightKg = itemLog.item.weightKg;
       final isWeighted = (itemLog.item.isWeighted == true);
@@ -330,6 +336,7 @@ class InvoicePayload {
         'discount': netDiscountPct,
         'unitPrice': unitPrice,
         'originalUnitPrice': originalUnitPrice,
+        'print_price': printPrice,
         'priceListId': job.priceListId,
         'taxes': itemTaxes
             .map(

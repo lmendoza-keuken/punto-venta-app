@@ -9,6 +9,42 @@ import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settin
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/settings_info_banner.dart';
 import 'package:punto_venta_app/features/pos/presentation/widgets/dialogs/settings/widgets/weekday_selector.dart';
 
+/// Tipo de tarjeta: solo letras en minúscula (`visa`, `amex`).
+final _cardTypeKeyPattern = RegExp(r'^[a-z]+$');
+
+String? validateCardTypeKey(
+  String type, {
+  required Set<String> occupiedTypes,
+}) {
+  if (type.isEmpty) return 'Ingresá el tipo de tarjeta';
+  if (!_cardTypeKeyPattern.hasMatch(type)) {
+    return 'Solo letras, sin números, espacios ni caracteres especiales';
+  }
+  if (occupiedTypes.contains(type)) {
+    return 'Ya existe ese tipo de tarjeta en este método';
+  }
+  return null;
+}
+
+List<TextInputFormatter> get _cardTypeInputFormatters => [
+  FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z]')),
+  _LowerCaseTextInputFormatter(),
+];
+
+class _LowerCaseTextInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    return newValue.copyWith(
+      text: newValue.text.toLowerCase(),
+      selection: newValue.selection,
+      composing: TextRange.empty,
+    );
+  }
+}
+
 class PaymentMethodCardTypesAdminSection extends StatefulWidget {
   const PaymentMethodCardTypesAdminSection({
     super.key,
@@ -255,8 +291,17 @@ class _CardTypesBody extends StatelessWidget {
             );
             if (draft == null) return;
             final type = draft.type.trim().toLowerCase();
-            if (type.isEmpty) return;
-            if (cards.any((card) => card.type.toLowerCase() == type)) {
+            final typeError = validateCardTypeKey(
+              type,
+              occupiedTypes: {
+                for (final card in cards) card.type.toLowerCase(),
+              },
+            );
+            if (typeError != null) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(typeError)));
               return;
             }
             if (draft.installments.any((item) => item.quantity <= 0)) {
@@ -390,14 +435,14 @@ class _CardTypeTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      card.label,
+                      card.type,
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
-                      card.type,
+                      card.label,
                       style: TextStyle(
                         fontSize: 12,
                         color: Colors.grey.shade600,
@@ -755,14 +800,12 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
 
   void _submit() {
     final type = _typeController.text.trim().toLowerCase();
-    if (type.isEmpty) {
-      setState(() => _errorMessage = 'Ingresá el tipo de tarjeta');
-      return;
-    }
-    if (widget.occupiedTypes.contains(type)) {
-      setState(
-        () => _errorMessage = 'Ya existe ese tipo de tarjeta en este método',
-      );
+    final typeError = validateCardTypeKey(
+      type,
+      occupiedTypes: widget.occupiedTypes,
+    );
+    if (typeError != null) {
+      setState(() => _errorMessage = typeError);
       return;
     }
     final installments = <PaymentInstallmentAdmin>[];
@@ -812,6 +855,9 @@ class _CreateCardTypeDialogState extends State<_CreateCardTypeDialog> {
             ],
             TextField(
               controller: _typeController,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              inputFormatters: _cardTypeInputFormatters,
               decoration: const InputDecoration(
                 labelText: 'Tipo (visa, mastercard, amex…)',
                 border: OutlineInputBorder(),
@@ -937,6 +983,9 @@ class _EditCardTypeDialogState extends State<_EditCardTypeDialog> {
             ],
             TextField(
               controller: _typeController,
+              autofocus: true,
+              textInputAction: TextInputAction.next,
+              inputFormatters: _cardTypeInputFormatters,
               decoration: const InputDecoration(
                 labelText: 'Tipo',
                 border: OutlineInputBorder(),
@@ -967,15 +1016,12 @@ class _EditCardTypeDialogState extends State<_EditCardTypeDialog> {
           ),
           onPressed: () {
             final type = _typeController.text.trim().toLowerCase();
-            if (type.isEmpty) {
-              setState(() => _errorMessage = 'Ingresá el tipo de tarjeta');
-              return;
-            }
-            if (widget.occupiedTypes.contains(type)) {
-              setState(
-                () => _errorMessage =
-                    'Ya existe ese tipo de tarjeta en este método',
-              );
+            final typeError = validateCardTypeKey(
+              type,
+              occupiedTypes: widget.occupiedTypes,
+            );
+            if (typeError != null) {
+              setState(() => _errorMessage = typeError);
               return;
             }
             Navigator.of(context).pop(

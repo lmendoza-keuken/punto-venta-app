@@ -64,12 +64,15 @@ class CreateCardTypeRequestModel {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'type': type,
-    if (description != null) 'description': description,
-    if (installments.isNotEmpty)
-      'installments': installments.map((e) => e.toJson()).toList(),
-  };
+  Map<String, dynamic> toJson() {
+    final trimmed = description?.trim() ?? '';
+    return {
+      'type': type,
+      'description': trimmed.isEmpty ? type : trimmed,
+      if (installments.isNotEmpty)
+        'installments': installments.map((e) => e.toJson()).toList(),
+    };
+  }
 }
 
 class UpdateCardTypeRequestModel {
@@ -85,10 +88,13 @@ class UpdateCardTypeRequestModel {
     );
   }
 
-  Map<String, dynamic> toJson() => {
-    'type': type,
-    if (description != null) 'description': description,
-  };
+  Map<String, dynamic> toJson() {
+    final trimmed = description?.trim() ?? '';
+    return {
+      'type': type,
+      'description': trimmed.isEmpty ? type : trimmed,
+    };
+  }
 }
 
 class PatchPaymentMethodLocalConfigRequestModel {

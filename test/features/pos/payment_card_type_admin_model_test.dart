@@ -162,6 +162,7 @@ void main() {
     expect(firstCard.containsKey('payment_method_id'), isFalse);
     expect(firstCard['type'], 'visa');
     expect(firstCard['description'], 'Visa');
+    expect(firstCard.containsKey('description'), isTrue);
     final installment = (firstCard['installments'] as List).first as Map;
     expect(installment.containsKey('id'), isFalse);
     expect(installment['quantity'], 1);
@@ -195,7 +196,24 @@ void main() {
     ).toJson();
 
     expect(body['type'], 'amex');
+    expect(body['description'], 'American Express');
     expect(body.containsKey('installments'), isFalse);
+  });
+
+  test('PUT card_types always sends description (fallback to type)', () {
+    final body = PaymentCardTypeAdminModel.fromEntity(
+      const PaymentCardTypeAdmin(
+        paymentMethodId: 2,
+        type: 'amex',
+        installments: [
+          PaymentInstallmentAdmin(quantity: 1, discount: 0),
+        ],
+      ),
+    ).toPutJson();
+
+    expect(body['type'], 'amex');
+    expect(body['description'], 'amex');
+    expect(body.containsKey('description'), isTrue);
   });
 
   test('qr helper maps MP', () {

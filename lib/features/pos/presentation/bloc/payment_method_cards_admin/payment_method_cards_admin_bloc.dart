@@ -104,19 +104,26 @@ class PaymentMethodCardsAdminBloc
     UpdatePaymentCardTypeEvent event,
     Emitter<PaymentMethodCardsAdminState> emit,
   ) async {
-    final type = event.request.type.trim();
+    final type = event.request.type.trim().toLowerCase();
     if (type.isEmpty) {
       emit(
         state.copyWith(errorMessage: 'El tipo de tarjeta no puede estar vacío'),
       );
       return;
     }
+    if (!RegExp(r'^[a-z]+$').hasMatch(type)) {
+      emit(
+        state.copyWith(
+          errorMessage:
+              'Solo letras, sin números, espacios ni caracteres especiales',
+        ),
+      );
+      return;
+    }
     final duplicate = state
         .cardTypesFor(event.paymentMethodId)
         .any(
-          (card) =>
-              card.id != event.cardTypeId &&
-              card.type.toLowerCase() == type.toLowerCase(),
+          (card) => card.id != event.cardTypeId && card.type.toLowerCase() == type,
         );
     if (duplicate) {
       emit(
@@ -132,7 +139,7 @@ class PaymentMethodCardsAdminBloc
       action: () => updateCardType(
         cardTypeId: event.cardTypeId,
         request: UpdateCardTypeRequest(
-          type: type.toLowerCase(),
+          type: type,
           description: event.request.description?.trim(),
         ),
       ),
@@ -305,11 +312,14 @@ class PaymentMethodCardsAdminBloc
   }
 
   String? _validateCreateCard(CreatePaymentCardTypeEvent event) {
-    final type = event.request.type.trim();
+    final type = event.request.type.trim().toLowerCase();
     if (type.isEmpty) return 'El tipo de tarjeta no puede estar vacío';
+    if (!RegExp(r'^[a-z]+$').hasMatch(type)) {
+      return 'Solo letras, sin números, espacios ni caracteres especiales';
+    }
     final duplicate = state
         .cardTypesFor(event.paymentMethodId)
-        .any((card) => card.type.toLowerCase() == type.toLowerCase());
+        .any((card) => card.type.toLowerCase() == type);
     if (duplicate) {
       return 'Ya existe ese tipo de tarjeta en este método';
     }

@@ -58,7 +58,7 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | GET | `tickets/` | `CompletedOrdersService` — `completed_orders_remote_datasource.dart` |
 | GET | `tickets/{id}` | idem |
 
-`POST tickets/` paymentMethods: `id`, `amount` (ajustado), `details` con `discount` (% medio), `discountMode` (`footer`\|`itemInline`\|`itemLevel`), `card_type` / `installments` si el cobro eligió tarjeta/cuotas, y campos opcionales (cheque/transferencia/QR). No se envía `discount` en la raíz del ticket ni `discount`/`discountMode`/`card_type`/`installments` en la raíz del medio. El % neto va en `items[].discount`. `total` = suma a cobrar. En `items[]`: `originalUnitPrice` (base), `unitPrice` (ajustado), `discount` (% neto); impuestos × taxFactor. El ticket imprime marca y cuotas bajo el medio.
+`POST tickets/` paymentMethods: `id`, `amount` (ajustado), `details` con `discount` (% medio), `discountMode` (`footer`\|`itemInline`\|`itemLevel`), `card_type` / `installments` si el cobro eligió tarjeta/cuotas, y campos opcionales (cheque/transferencia/QR). No se envía `discount` en la raíz del ticket ni `discount`/`discountMode`/`card_type`/`installments` en la raíz del medio. El % neto va en `items[].discount`. `total` = suma a cobrar. En `items[]`: `originalUnitPrice` (base), `unitPrice` (ajustado), `print_price` (impresión: `unitPrice` en `itemInline`/`itemLevel`, `originalUnitPrice` en `footer`), `discount` (% neto); impuestos × taxFactor. El ticket imprime marca y cuotas bajo el medio.
 
 ### Returns
 
@@ -146,7 +146,7 @@ En cobro, si el medio tiene `card_types`, el PDV pide marca + cuota. El `%` efec
   - vacío `[]` = % nunca; omitido en GET viejo → default todos
 - Si el método **tiene cuotas**, los días de verdad van en cada cuota. El campo del método puede ir `[]` (o default de UI). Front: `card_types` con cuotas → `installment.discount_enabled_weekdays`; si no → días del método.
 - `card_types[]`:
-  - **PUT**: `type`, `description`, `installments[{quantity, discount, discount_enabled_weekdays}]` (sin IDs; días en `[1..7]`)
+  - **PUT**: `type`, `description` (siempre; si viene vacío se manda el `type`), `installments[{quantity, discount, discount_enabled_weekdays}]` (sin IDs; días en `[1..7]`)
   - **GET**: además `id` de tarjeta y de cada cuota; días de cuota en `[1..7]`
 - `discount_mode`: cómo se muestra desc./recargo en el ticket (`footer` \| `itemInline` \| `itemLevel`). Viaja en GET y PUT. SharedPreferences queda como espejo local.
 - `is_enabled`: boolean. Settings lo cambia con un switch. Caja oculta el medio si es `false`.

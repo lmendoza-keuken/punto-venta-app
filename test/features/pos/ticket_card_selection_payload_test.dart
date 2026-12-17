@@ -1,8 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:punto_venta_app/features/pos/data/models/completed_order_model.dart';
 import 'package:punto_venta_app/features/pos/data/models/invoice_payload_model.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/cart_item.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/cart_log_entry.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/payment_method.dart';
 import 'package:punto_venta_app/features/pos/domain/entities/print_job.dart';
+import 'package:punto_venta_app/features/pos/domain/entities/product.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/payment_adjustment_display_config.dart';
 import 'package:punto_venta_app/features/pos/presentation/utils/templates/standard_ticket_template.dart';
 
@@ -21,6 +24,30 @@ void main() {
     discount: -15,
     selectedCardType: visa,
     selectedInstallment: PaymentInstallment(quantity: 6, discount: -15),
+  );
+
+  const product = Product(
+    id: 1,
+    description: 'Producto',
+    stock: 1,
+    supplierId: 1,
+    vat: 21,
+    internalTax: 0,
+    isWeighted: 'N',
+    netWeight: 0,
+    categoryId: '1',
+    suspendedForSale: 'N',
+    suspendedForPurchase: 'N',
+    isActive: 'S',
+    categoryDescription: 'Cat',
+    price: 1000,
+    isOnSale: false,
+  );
+  final logItem = CartLogEntry(
+    id: 'log-1',
+    type: CartActionType.add,
+    item: const CartItem(product: product, quantity: 1, iva: 21),
+    timestamp: DateTime(2026, 12, 14),
   );
 
   test('POST tickets payload includes card_type and installments', () {
@@ -51,6 +78,47 @@ void main() {
     expect(details['discountMode'], isNotNull);
     expect(details['card_type'], 'visa');
     expect(details['installments'], 6);
+  });
+
+  test('items.print_price follows discount display mode', () {
+    InvoicePayload payloadFor(PaymentAdjustmentDisplayMode mode) {
+      return InvoicePayload.fromPrintJob(
+        PrintJob(
+          items: const [],
+          logItems: [logItem],
+          total: 1150,
+          totalTax: 0,
+          cashierName: 'Cajero',
+          timestamp: DateTime(2026, 12, 14),
+          branchNumber: '1',
+          paymentMethods: const [credit],
+          baseTotal: 1000,
+          paymentAdjustmentNet: 150,
+          paymentAdjustmentDisplayMode: mode,
+        ),
+        const [],
+      );
+    }
+
+    final footerItem =
+        (payloadFor(PaymentAdjustmentDisplayMode.footer).toJson()['items']
+                as List)
+            .first as Map;
+    expect(footerItem['originalUnitPrice'], 1000);
+    expect(footerItem['print_price'], 1000);
+    expect(footerItem['unitPrice'], isNot(equals(1000)));
+
+    final inlineItem =
+        (payloadFor(PaymentAdjustmentDisplayMode.itemInline).toJson()['items']
+                as List)
+            .first as Map;
+    expect(inlineItem['print_price'], inlineItem['unitPrice']);
+
+    final levelItem =
+        (payloadFor(PaymentAdjustmentDisplayMode.itemLevel).toJson()['items']
+                as List)
+            .first as Map;
+    expect(levelItem['print_price'], levelItem['unitPrice']);
   });
 
   test('GET tickets shape: discount lives in details for report preview', () {
