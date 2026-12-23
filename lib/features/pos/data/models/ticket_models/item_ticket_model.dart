@@ -22,7 +22,7 @@ abstract class ItemTicketModel with _$ItemTicketModel {
     @JsonKey(name: 'originalUnitPrice') double? originalUnitPrice,
     /// Precio de impresión: `unitPrice` en itemInline/itemLevel;
     /// `originalUnitPrice` en footer.
-    @JsonKey(name: 'print_price') double? printPrice,
+    @JsonKey(name: 'printPrice') double? printPrice,
     @JsonKey(name: 'priceListId') int? priceListId,
     @JsonKey(name: 'taxes', toJson: _taxesToJson) List<TaxModel>? taxes,
     @JsonKey(name: 'is_weighted') String? isWeighted,

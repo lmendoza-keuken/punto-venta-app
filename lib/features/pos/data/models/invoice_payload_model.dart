@@ -336,7 +336,7 @@ class InvoicePayload {
         'discount': netDiscountPct,
         'unitPrice': unitPrice,
         'originalUnitPrice': originalUnitPrice,
-        'print_price': printPrice,
+        'printPrice': printPrice,
         'priceListId': job.priceListId,
         'taxes': itemTaxes
             .map(

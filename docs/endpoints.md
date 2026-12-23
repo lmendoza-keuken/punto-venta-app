@@ -58,7 +58,7 @@ Queries típicas: `skip`, `limit`, `list_id`, `is_suspended_sale`.
 | GET | `tickets/` | `CompletedOrdersService` — `completed_orders_remote_datasource.dart` |
 | GET | `tickets/{id}` | idem |
 
-`POST tickets/` paymentMethods: `id`, `amount` (ajustado), `details` con `discount` (% medio), `discountMode` (`footer`\|`itemInline`\|`itemLevel`), `card_type` / `installments` si el cobro eligió tarjeta/cuotas, y campos opcionales (cheque/transferencia/QR). No se envía `discount` en la raíz del ticket ni `discount`/`discountMode`/`card_type`/`installments` en la raíz del medio. El % neto va en `items[].discount`. `total` = suma a cobrar. En `items[]`: `originalUnitPrice` (base), `unitPrice` (ajustado), `print_price` (impresión: `unitPrice` en `itemInline`/`itemLevel`, `originalUnitPrice` en `footer`), `discount` (% neto); impuestos × taxFactor. El ticket imprime marca y cuotas bajo el medio.
+`POST tickets/` paymentMethods: `id`, `amount` (ajustado), `details` con `discount` (% medio), `discountMode` (`footer`\|`itemInline`\|`itemLevel`), `card_type` / `installments` si el cobro eligió tarjeta/cuotas, y campos opcionales (cheque/transferencia/QR). No se envía `discount` en la raíz del ticket ni `discount`/`discountMode`/`card_type`/`installments` en la raíz del medio. El % neto va en `items[].discount`. `total` = suma a cobrar. En `items[]`: `originalUnitPrice` (base), `unitPrice` (ajustado), `printPrice` (impresión: `unitPrice` en `itemInline`/`itemLevel`, `originalUnitPrice` en `footer`), `discount` (% neto); impuestos × taxFactor. El ticket imprime marca y cuotas bajo el medio.
 
 ### Returns
 

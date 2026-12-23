@@ -315,7 +315,7 @@ Payload `POST tickets/`:
 | `total` | Suma a cobrar (ajustada) |
 | `items[].originalUnitPrice` | Precio **base** del producto |
 | `items[].unitPrice` | Precio **ajustado**: `base × (1 − discount%/100)` |
-| `items[].print_price` | Precio de **impresión**: `unitPrice` si el modo es `itemInline`/`itemLevel`; `originalUnitPrice` si es `footer` |
+| `items[].printPrice` | Precio de **impresión**: `unitPrice` si el modo es `itemInline`/`itemLevel`; `originalUnitPrice` si es `footer` |
 | `items[].discount` | `netDiscountPercent = -neto/base×100` (% neto de la venta) |
 | `items[].taxes` / `totalTax` IVA | Sobre la base × taxFactor. IIBB / percep. / interno ya vienen escalados del PrintJob. |
 

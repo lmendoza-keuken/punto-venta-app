@@ -80,7 +80,7 @@ void main() {
     expect(details['installments'], 6);
   });
 
-  test('items.print_price follows discount display mode', () {
+  test('items.printPrice follows discount display mode', () {
     InvoicePayload payloadFor(PaymentAdjustmentDisplayMode mode) {
       return InvoicePayload.fromPrintJob(
         PrintJob(
@@ -105,20 +105,20 @@ void main() {
                 as List)
             .first as Map;
     expect(footerItem['originalUnitPrice'], 1000);
-    expect(footerItem['print_price'], 1000);
+    expect(footerItem['printPrice'], 1000);
     expect(footerItem['unitPrice'], isNot(equals(1000)));
 
     final inlineItem =
         (payloadFor(PaymentAdjustmentDisplayMode.itemInline).toJson()['items']
                 as List)
             .first as Map;
-    expect(inlineItem['print_price'], inlineItem['unitPrice']);
+    expect(inlineItem['printPrice'], inlineItem['unitPrice']);
 
     final levelItem =
         (payloadFor(PaymentAdjustmentDisplayMode.itemLevel).toJson()['items']
                 as List)
             .first as Map;
-    expect(levelItem['print_price'], levelItem['unitPrice']);
+    expect(levelItem['printPrice'], levelItem['unitPrice']);
   });
 
   test('GET tickets shape: discount lives in details for report preview', () {
